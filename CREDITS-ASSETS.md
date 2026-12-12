@@ -32,3 +32,13 @@ Castle, houses, aqueduct, terrain in menu5.glb: procedural, built by tools/blend
 - Made in-house: tex3/engraved_steel_* (metal_plate_02 recoloured, with procedural engraving), tex3/strands.png (beard strands), the carved dais engraving, the procedural skin pore normal map, the night sky, the light shafts and the filigree frame SVGs in create.css.
 - MPFB 2 (CC0): hair proxies short01, short02, short04, long01, ponytail01, bob01, bob02, braid01 and afro01, used on the procedural MPFB characters.
 - Voice preview: the device's own speech synthesis (Web Speech API). No voice files are shipped and no voices are cloned. Security has not reviewed this.
+
+## Class props (b4-chars)
+- models/props/wooden_axe_02.glb, hatchet.glb, dead_quiver_branch_01.glb: Poly Haven (polyhaven.com), CC0. Re-encoded KTX2 + meshopt.
+- Class bow: built in code in charstage.js (in-house).
+
+## Meshy heroes (b4-chars)
+- models/hero/human_f.glb: generated on SlimeTrail's Meshy account via API, task 01a26ca2-6924-72ae-b1d4-86517d0f4a8b (meshy-7.5, remeshed ~100k tris), re-encoded KTX2 + meshopt. License: Meshy terms of service (not independently checked).
+- models/hero/orc_m.glb: generated on SlimeTrail's Meshy account via API, task 01a26ca2-c0d4-7017-aee6-78a271b96626 (meshy-7.5, remeshed ~100k tris), re-encoded KTX2 + meshopt. License: Meshy terms of service (not independently checked).
+- models/hero/orc_f.glb: generated on SlimeTrail's Meshy account via API, task 01a26ca2-d215-75bd-8b8f-9100560500f1 (meshy-7.5, remeshed ~100k tris), re-encoded KTX2 + meshopt. License: Meshy terms of service (not independently checked).
+- models/hero/dragon_f.glb: generated on SlimeTrail's Meshy account via API, task 01a26ca3-1748-71a0-9e2f-983e1a0aebad (meshy-7.5, remeshed ~100k tris), re-encoded KTX2 + meshopt. License: Meshy terms of service (not independently checked).

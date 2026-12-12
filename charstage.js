@@ -262,7 +262,7 @@ export function makeCharStage(ctx) {
   // ---------- drop-in hero GLBs (ready-made, sourced models: one fused, textured mesh; no skeleton needed).
   // A key listed here replaces the procedural MPFB build. Idle life (breathing, head look-at, cape drift) is done in the vertex shader
   // from per-vertex weights computed at load, so any upright, front-facing (+Z) GLB drops in. Sources/licences: CREDITS-ASSETS.md.
-  const HERO = { human_m: { url: "models/hero/human_m.glb", height: 1.88, neck: 0.835, idle: false } };   // Meshy warrior base (static until the crew's rig lands)
+  const HERO = { dragon_f: { url: "models/hero/dragon_f.glb", height: 1.95, neck: 0.835, idle: false }, human_f: { url: "models/hero/human_f.glb", height: 1.72, neck: 0.835, idle: false }, human_m: { url: "models/hero/human_m.glb", height: 1.88, neck: 0.835, idle: false }, orc_f: { url: "models/hero/orc_f.glb", height: 1.92, neck: 0.835, idle: false }, orc_m: { url: "models/hero/orc_m.glb", height: 2.02, neck: 0.835, idle: false } };   // Meshy warrior base (static until the crew's rig lands)
   function setupHero(key, race, g, cfg) {
     const root = new THREE.Group(); const meshes = []; g.scene.updateMatrixWorld(true);
     g.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
@@ -273,26 +273,31 @@ export function makeCharStage(ctx) {
     meshes.forEach((o) => { o.geometry = o.geometry.clone(); toF32(o.geometry); o.geometry.applyMatrix4(o.matrixWorld); o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox); });
     const H0 = box.max.y - box.min.y, s = cfg.height / H0, cx = (box.max.x + box.min.x) / 2, cz = (box.max.z + box.min.z) / 2;
     const Hh = cfg.height, neckY = cfg.neck * Hh, zc = 0;
-    const U = { uHead: { value: new THREE.Matrix3() }, uPivot: { value: new THREE.Vector3(0, neckY, 0.0) }, uBreath: { value: 0 }, uCape: { value: new THREE.Vector2() } };
+    const U = { uHead: { value: new THREE.Matrix3() }, uPivot: { value: new THREE.Vector3(0, neckY, 0.0) }, uBreath: { value: 0 }, uCape: { value: new THREE.Vector2() }, uCls: { value: new THREE.Color(1, 1, 1) }, uClsK: { value: 0 } };
+    let hR = new THREE.Vector3(-1e9, 0, 0), hL = new THREE.Vector3(1e9, 0, 0);
     meshes.forEach((o) => { const geo = o.geometry; geo.translate(-cx, -box.min.y, -cz); geo.scale(s, s, s); geo.computeBoundingBox();
       const p = geo.attributes.position, n = p.count, aH = new Float32Array(n), aB = new Float32Array(n), aC = new Float32Array(n);
       const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
       for (let i = 0; i < n; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
         aH[i] = ss(neckY - 0.03, neckY + 0.07, y) * (1 - ss(0.13, 0.22, Math.abs(x)));
         aB[i] = ss(0.58 * Hh, 0.68 * Hh, y) * (1 - ss(0.76 * Hh, 0.82 * Hh, y));
-        aC[i] = ss(0.0, -0.18, z) * ss(0.78 * Hh, 0.1 * Hh, y); }   // cape: behind the body, more toward the hem
+        aC[i] = ss(0.0, -0.18, z) * ss(0.78 * Hh, 0.1 * Hh, y);
+        if (y > 0.3 * Hh && y < 0.62 * Hh) { if (-x > -hR.x || hR.x === -1e9) { if (hR.x === -1e9 || x < hR.x) hR.set(x, y, z); } if (hL.x === 1e9 || x > hL.x) hL.set(x, y, z); } }   // cape: behind the body, more toward the hem
       geo.setAttribute("aHead", new THREE.BufferAttribute(aH, 1)); geo.setAttribute("aBreath", new THREE.BufferAttribute(aB, 1)); geo.setAttribute("aCape", new THREE.BufferAttribute(aC, 1));
       const src = o.material; const m = new THREE.MeshPhysicalMaterial({ map: src.map, normalMap: src.normalMap, roughnessMap: src.roughnessMap, metalnessMap: src.metalnessMap,
         roughness: src.roughness ?? 1, metalness: src.metalness ?? 1, emissiveMap: src.emissiveMap || null, emissive: src.emissive ? src.emissive.clone() : new THREE.Color(0), aoMap: src.aoMap || null,
         envMapIntensity: 1.1, clearcoat: 0.05, clearcoatRoughness: 0.5, side: THREE.FrontSide });
       if (src.normalScale) m.normalScale.copy(src.normalScale);
       m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U);
-        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aHead; attribute float aBreath; attribute float aCape; uniform mat3 uHead; uniform vec3 uPivot; uniform float uBreath; uniform vec2 uCape;")
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aHead; attribute float aBreath; attribute float aCape; uniform mat3 uHead; uniform vec3 uPivot; uniform float uBreath; uniform vec2 uCape; varying float vCls;")
+          .replace("#include <uv_vertex>", "#include <uv_vertex>\nvCls = aCape;")
           .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = normalize(mix(objectNormal, uHead * objectNormal, aHead));")
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = mix(transformed, uHead * (transformed - uPivot) + uPivot, aHead);\ntransformed.xz += transformed.xz * uBreath * aBreath;\ntransformed.xz += uCape * aCape * aCape;"); };
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = mix(transformed, uHead * (transformed - uPivot) + uPivot, aHead);\ntransformed.xz += transformed.xz * uBreath * aBreath;\ntransformed.xz += uCape * aCape * aCape;");
+        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uCls; uniform float uClsK; varying float vCls;")
+          .replace("#include <map_fragment>", "#include <map_fragment>\n{ vec3 cc = diffuseColor.rgb; float mx = max(cc.r, max(cc.g, cc.b)), mn = min(cc.r, min(cc.g, cc.b)); float sat = (mx - mn) / max(mx, 1e-3); float lum = dot(cc, vec3(0.299, 0.587, 0.114));\n  float k = uClsK * smoothstep(0.08, 0.45, vCls) * smoothstep(0.12, 0.35, sat + 0.15); diffuseColor.rgb = mix(cc, uCls * (lum * 2.4 + 0.02), k); }"); };
       m.customProgramCacheKey = () => "hero";
       const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; root.add(mesh); });
-    return { key, race, root, hero: true, heroU: U, cfg, mats: {}, hair: {}, beards: {}, horns: {}, skinMeshes: [], hairList: [], hairKeys: [], bones: {}, rest: {}, headY: neckY + 0.13,
+    return { key, race, root, hero: true, heroU: U, cfg, mats: {}, hair: {}, beards: {}, horns: {}, skinMeshes: [], hairList: [], hairKeys: [], bones: {}, rest: {}, headY: neckY + 0.13, hand: { r: hR.clone(), l: hL.clone() }, gear: null, gearKey: null,
       look: { yaw: 0, pitch: 0, ty: 0, tp: 0, t: 1.5 }, eye: { y: 0, p: 0 }, blinkT: 3, blink: 0 };
   }
   const _hm = new THREE.Matrix4(), _he = new THREE.Euler();
@@ -345,7 +350,7 @@ export function makeCharStage(ctx) {
   const FACE_AGE = [0, 0.2, 0.3, 0, 1, 0, 0.3, 0.6, 0, 0.8];
   const FACE_D = [{}, { snout_long: 1 }, { brow_heavy: 1 }, { jaw_wide: 1 }, { snout_drop: 1 }, { snout_long: 1, brow_heavy: 1 }, { jaw_wide: 1, snout_drop: 0.7 }, { snout_long: 0.6, jaw_wide: 0.6 }, { brow_heavy: 1, snout_drop: 1 }, { snout_long: 1, jaw_wide: 1, brow_heavy: 0.5 }];
   function applyLook() {
-    if (!cur || !look) return; if (cur.hero) return; const L = look, m = cur, dr = m.race === "dragon";
+    if (!cur || !look) return; if (cur.hero) { applyClass(cur); return; } const L = look, m = cur, dr = m.race === "dragon";
     if (m.mats.skin) m.mats.skin.color.set(dr ? L.hcolHex : L.skinHex).multiplyScalar(dr ? 1.25 : 1.12);
     if (m.mats.tail) m.mats.tail.color.set(L.skinHex).multiplyScalar(0.95);
     if (m.mats.hide) m.mats.hide.color.set(L.hcolHex).multiplyScalar(1.3); if (m.mats.belly) m.mats.belly.color.set(L.skinHex).multiplyScalar(1.25);
@@ -363,7 +368,39 @@ export function makeCharStage(ctx) {
     const bw = 1 + ((L.build == null ? 0.5 : L.build) - 0.5) * 0.18, hh = 1 + ((L.height == null ? 0.5 : L.height) - 0.5) * 0.1; m.root.scale.set(bw, hh, 1 + (bw - 1) * 0.7);
     paintFace(m, L);
   }
-  function show(race, sex) { want = race + "_" + sex; return load(race, sex).then((m) => { if (want !== m.key) return; if (cur) root.remove(cur.root); cur = m; root.add(m.root); applyLook(); }); }
+  const CLS = { Barbarian: ["#8a2a1c", "axe"], Knight: ["#2c4f8f", "axe"], Crook: ["#38363a", "hatchet"], Scout: ["#4e6b2e", "hatchet"], Military: ["#6b5a2a", "bow"], Hunter: ["#2f5a3a", "bow"],
+    Nature: ["#3f8d3a", "staff"], Illusion: ["#7a3ab0", "staff"], Necromancer: ["#2a8b70", "staff"] };   // class gear hook: cloth tint + held prop (CC0 Poly Haven meshes; bow is built in code)
+  const PROP_URL = { axe: "models/props/wooden_axe_02.glb", hatchet: "models/props/hatchet.glb", staff: "models/props/dead_quiver_branch_01.glb" }, propCache = {};
+  function loadProp(kind) {
+    if (propCache[kind]) return propCache[kind];
+    if (kind === "bow") { const pts = []; for (let i = 0; i <= 24; i++) { const a = (i / 24 - 0.5) * 2.2; pts.push(new THREE.Vector3(0, Math.sin(a) * 0.62, -Math.cos(a) * 0.2 + 0.2)); }
+      const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: 0x5a3a1e, roughness: 0.55 });
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.014, 8), wood));
+      const sg = new THREE.BufferGeometry().setFromPoints([pts[0], pts[24]]); g.add(new THREE.Line(sg, new THREE.LineBasicMaterial({ color: 0xd8d0b8 })));
+      g.position.y = 0.62; const w = new THREE.Group(); w.add(g); return (propCache[kind] = Promise.resolve({ obj: w, len: 0 }));
+    }
+    return (propCache[kind] = new Promise((res, rej) => gltf.load(PROP_URL[kind], (gl) => { const o = gl.scene; o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3());
+      if (sz.x >= sz.y && sz.x >= sz.z) o.rotation.z = Math.PI / 2; else if (sz.z >= sz.y && sz.z >= sz.x) o.rotation.x = Math.PI / 2;
+      const w = new THREE.Group(); w.add(o); w.updateMatrixWorld(true); const b2 = new THREE.Box3().setFromObject(w); o.position.sub(new THREE.Vector3((b2.min.x + b2.max.x) / 2, b2.min.y, (b2.min.z + b2.max.z) / 2));
+      w.traverse((q) => { if (q.isMesh) { q.castShadow = true; } }); res({ obj: w, len: b2.max.y - b2.min.y }); }, undefined, rej)));
+  }
+  function applyClass(m) {
+    if (!m || !m.hero) return; const cls = look && look.cls, d = CLS[cls];
+    m.heroU.uClsK.value = d ? 0.85 : 0; if (d) m.heroU.uCls.value.set(d[0]).convertSRGBToLinear();
+    const kind = d ? d[1] : null; if (m.gearKey === kind) return; m.gearKey = kind;
+    if (m.gear) { m.root.remove(m.gear); m.gear = null; } if (!kind) return;
+    loadProp(kind).then((p) => { if (m.gearKey !== kind) return; const g = p.obj.clone(true), H = m.cfg.height;
+      const want = kind === "staff" ? H * 1.02 : kind === "axe" ? H * 0.42 : kind === "hatchet" ? H * 0.3 : 1; if (p.len) g.scale.setScalar(want / p.len);
+      const hr = m.hand.r; g.position.set(hr.x - 0.05, kind === "staff" ? 0.0 : Math.max(0, hr.y - want * 0.35), hr.z + 0.06); g.rotation.y = kind === "bow" ? Math.PI / 2 : 0;
+      if (kind === "staff") { const orb = new THREE.Mesh(new THREE.SphereGeometry(0.055, 24, 16), new THREE.MeshStandardMaterial({ color: 0x111111, emissive: new THREE.Color(d[0]).multiplyScalar(6), roughness: 0.2 }));
+        orb.position.set(0, want / g.scale.y + 0.02 / g.scale.y, 0); orb.scale.setScalar(1 / g.scale.y); g.add(orb); }
+      m.gear = g; m.root.add(g); });
+  }
+  let fade = null;
+  function setAlpha(m, a) { m.root.traverse((o) => { if (!o.material) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach((q) => {
+    if (q.userData.a0 === undefined) q.userData.a0 = q.opacity; const tr = a < 0.999; if (q.transparent !== tr && !q.userData.tr0) { q.transparent = tr; q.needsUpdate = true; } q.opacity = q.userData.a0 * a; q.depthWrite = !tr || a > 0.5; }); }); }
+  function show(race, sex) { want = race + "_" + sex; return load(race, sex).then((m) => { if (want !== m.key) return; if (cur === m) { applyLook(); return; } if (fade) { root.remove(fade.old.root); setAlpha(fade.nw, 1); } const old = cur; cur = m; root.add(m.root);
+    if (old) { fade = { old, nw: m, t: 0 }; setAlpha(m, 0); } applyLook(); }); }
   function boneRotWorld(b, axis, ang) { if (!b || !ang) return; b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(tmpQ); tmpV.copy(axis).applyQuaternion(tmpQ.invert()); tmpQ2.setFromAxisAngle(tmpV.normalize(), ang); b.quaternion.premultiply(tmpQ2); }
   const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
   let speakT = 0, speakAmp = 0, tAll = 0;
@@ -383,6 +420,7 @@ export function makeCharStage(ctx) {
     mg.attributes.position.needsUpdate = true; motesM.opacity = timeMode === "day" ? 0.45 : 0.6 + 0.35 * Math.sin(t * 2.3);
     const fc = new THREE.Vector3(-120 + ((t * 7) % 260), 40 + Math.sin(t * 0.3) * 5, -160);
     birds.forEach((b) => { b.position.copy(fc).add(b.userData.o); const f = Math.sin(t * 8 + b.userData.p) * 0.5; const ps = b.geometry.attributes.position; ps.setY(0, 0.3 + f); ps.setY(3, 0.3 + f); ps.needsUpdate = true; b.rotation.y = Math.PI / 2; });
+    if (fade) { fade.t = Math.min(1, fade.t + dt / 0.35); const e = fade.t * fade.t * (3 - 2 * fade.t); setAlpha(fade.old, 1 - e); setAlpha(fade.nw, e); if (fade.t >= 1) { root.remove(fade.old.root); setAlpha(fade.old, 1); setAlpha(fade.nw, 1); fade = null; } }
     if (cur && cur.hero) heroUpdate(cur, dt, t);
     if (cur && !cur.hero) {
       const m = cur, bn = (n) => bone(m, n);

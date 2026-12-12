@@ -47,7 +47,7 @@ function cats(){var s=st(),r=s.race,m=s.sex==="m",dr=r==="dragon";var c=[["face"
  c.push(["eyes","Eyes"],["skin",dr?"Scale Color":"Skin Tone"],["body","Body Type"],["scars","Scars"],["tattoo",(r==="elf"||r==="tiefling"||dr)?"Runes":"Tattoos"],["voice","Voice"]);return c;}
 function look(){var s=st();if(!s.look||s.look.race!==s.race){s.look=A().defaultLook(s.race);s.look.race=s.race;if(!s.name)s.name=A().nameFor(s.race);}var l=s.look;l.adj=l.adj||{jaw:0,nose:0,brow:0,cheek:0};
  ["beard","horns","scar","tattoo","runes","voice"].forEach(function(k){if(l[k]==null)l[k]=0;});if(l.build==null)l.build=0.5;if(l.height==null)l.height=0.5;return l;}
-function params(){var s=st(),Ar=D.A[s.race],l=look();var p={race:s.race,sex:s.sex,skinHex:Ar.skin[l.skin][1],eyesHex:Ar.eyes[l.eyes][1],hcolHex:Ar.hcol[l.hcol][1]};
+function params(){var s=st(),Ar=D.A[s.race],l=look();var p={race:s.race,sex:s.sex,cls:s.cls,skinHex:Ar.skin[l.skin][1],eyesHex:Ar.eyes[l.eyes][1],hcolHex:Ar.hcol[l.hcol][1]};
  ["face","hair","beard","horns","scar","tattoo","runes","build","height","adj"].forEach(function(k){p[k]=l[k];});if(s.sex!=="m")p.beard=0;return p;}
 function quizDone(){var s=st();return s.deck&&s.deck.length===8&&s.ans&&s.ans.filter(function(x){return x!=null;}).length===8;}
 function statRows(){var s=st();if(quizDone()&&s.cls)return A().stats();return null;}
