@@ -1,0 +1,466 @@
+// Build 3 character creator stage (b3-chars): MPFB characters on a natural rock ledge in a bright outdoor vista.
+// Everything here is in-house code; textures are Poly Haven CC0 (tex3/*.ktx2, hdri/) plus in-house tex3/strands.png and engraved steel.
+export function makeCharStage(ctx) {
+  const { THREE, renderer, gltf, ktxTex, makeComposer, clock, RGBELoader, pmrem } = ctx;
+  const hex = (h) => new THREE.Color(h);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 3000);
+  const FOGDAY = hex("#d9c7a6"), FOGNIGHT = hex("#1b2436");
+  scene.fog = new THREE.FogExp2(FOGDAY.clone(), 0.0042);
+  // ---------- tiny value noise
+  function h3(x, y, z) { let n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return n - Math.floor(n); }
+  function vn(x, y, z) { const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi;
+    const s = (t) => t * t * (3 - 2 * t), u = s(xf), v = s(yf), w = s(zf); let r = 0;
+    for (let dx = 0; dx < 2; dx++) for (let dy = 0; dy < 2; dy++) for (let dz = 0; dz < 2; dz++)
+      r += h3(xi + dx, yi + dy, zi + dz) * (dx ? u : 1 - u) * (dy ? v : 1 - v) * (dz ? w : 1 - w);
+    return r; }
+  function fbm(x, y, z, o) { let a = 0.5, f = 1, r = 0; for (let i = 0; i < (o || 4); i++) { r += a * vn(x * f, y * f, z * f); f *= 2.03; a *= 0.5; } return r; }
+  function pbr(set, rep, opts) { const m = new THREE.MeshStandardMaterial(Object.assign({ roughness: 1, metalness: 0 }, opts || {}));
+    m.map = ktxTex(set + "_diffuse", true, rep); m.normalMap = ktxTex(set + "_nor_gl", false, rep); m.roughnessMap = m.aoMap = ktxTex(set + "_arm", false, rep); return m; }
+  // ---------- sky: day HDRI (Poly Haven CC0) and an in-house moonlit night sky
+  let envDay = null, skyDay = null, envNight = null, skyNight = null, timeMode = "day";
+  new RGBELoader().load("hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr", (t) => { t.mapping = THREE.EquirectangularReflectionMapping; skyDay = t; envDay = pmrem.fromEquirectangular(t).texture; applyTime(); });
+  (function () { const c = document.createElement("canvas"); c.width = 1024; c.height = 512; const g = c.getContext("2d");
+    const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, "#050a18"); gr.addColorStop(0.42, "#16233f"); gr.addColorStop(0.5, "#2c3a58"); gr.addColorStop(0.53, "#1a2234"); gr.addColorStop(1, "#07090f");
+    g.fillStyle = gr; g.fillRect(0, 0, 1024, 512);
+    const mx = 610, my = 150; const mg = g.createRadialGradient(mx, my, 4, mx, my, 120); mg.addColorStop(0, "rgba(220,230,255,0.55)"); mg.addColorStop(1, "rgba(120,140,200,0)");
+    g.fillStyle = mg; g.fillRect(0, 0, 1024, 512); g.fillStyle = "#eef2ff"; g.beginPath(); g.arc(mx, my, 9, 0, 7); g.fill();
+    for (let i = 0; i < 40; i++) { g.fillStyle = "rgba(70,85,120," + (0.12 + 0.1 * Math.random()) + ")"; g.beginPath(); g.ellipse(Math.random() * 1024, 150 + Math.random() * 90, 60 + Math.random() * 140, 6 + Math.random() * 10, 0, 0, 7); g.fill(); }
+    const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; skyNight = t; envNight = pmrem.fromEquirectangular(t).texture; })();
+  // ---------- rocky outcrop under a round carved-stone dais (top of dais = y 0, where the feet stand)
+  const rockMat = pbr("rock_face", 2.2); rockMat.normalScale.set(1.4, 1.4);
+  const rockTop = pbr("rocky_terrain_02", 1.4); rockTop.normalScale.set(1.2, 1.2);
+  function ledgeGeo() {
+    const g = new THREE.CylinderGeometry(2.3, 3.0, 3.2, 96, 24, false); g.translate(0, -1.6, 0); const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const r = Math.hypot(x, z) || 1, a = Math.atan2(z, x);
+      if (y > -0.001 && r < 2.31) { const k = Math.min(1, r / 2.3); y = -0.03 * fbm(x * 2, 0, z * 2) * k * k - 0.10 * Math.pow(k, 6); }
+      else { const d = 0.42 * (fbm(Math.cos(a) * 2.2, y * 1.3, Math.sin(a) * 2.2, 5) - 0.5) + 0.12 * Math.sin(y * 3 + a * 5); const s = 1 + d / r; x *= s; z *= s; if (y > -0.25) y += 0.06 * (fbm(a * 3, 0, 2) - 0.5); }
+      p.setXYZ(i, x, y, z); }
+    g.computeVertexNormals(); return g; }
+  const ledge = new THREE.Mesh(ledgeGeo(), [rockMat, rockTop, rockTop]); ledge.position.y = -0.34; ledge.receiveShadow = true; ledge.castShadow = true; scene.add(ledge);
+  // carved dais: plinth step, drum with a moulded lip, engraved top (concentric bands, rune ring, compass star; in-house canvas)
+  const daisStone = pbr("plastered_stone_wall", 0.9); daisStone.color.set("#d8ccb8"); daisStone.normalScale.set(1.2, 1.2);
+  const daisTop = pbr("plastered_stone_wall", 1.6); daisTop.color.set("#e3d8c4");
+  const engr = (() => { const S = 2048, cv = document.createElement("canvas"); cv.width = cv.height = S; const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, S, S);
+    g.translate(S / 2, S / 2); g.strokeStyle = "#000"; g.lineCap = "round";
+    [[0.97, 10], [0.9, 6], [0.62, 8], [0.56, 4], [0.24, 7]].forEach(([r, w]) => { g.lineWidth = w; g.beginPath(); g.arc(0, 0, r * S / 2, 0, 7); g.stroke(); });
+    for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2; g.save(); g.rotate(a); g.lineWidth = 5; g.beginPath(); // rune-like strokes in the outer band (original glyphs)
+      const r0 = 0.66 * S / 2, r1 = 0.86 * S / 2, k = (i * 7) % 5; g.moveTo(-14, r0); g.lineTo(-14, r1); if (k > 0) { g.moveTo(-14, r0 + 30 * k); g.lineTo(16, r0 + 30 * k + 25); } if (k > 2) { g.moveTo(16, r1); g.lineTo(-14, r1 - 40); } g.stroke(); g.restore(); }
+    for (let i = 0; i < 8; i++) { g.save(); g.rotate(i * Math.PI / 4); g.lineWidth = 6; g.beginPath(); const L = (i % 2 ? 0.42 : 0.55) * S / 2; g.moveTo(0, -L); g.lineTo(L * 0.16, -0.24 * S / 2); g.lineTo(0, 0); g.lineTo(-L * 0.16, -0.24 * S / 2); g.closePath(); g.stroke(); g.restore(); }
+    const t = new THREE.CanvasTexture(cv); t.anisotropy = 8; return t; })();
+  const daisCarve = new THREE.MeshStandardMaterial({ color: hex("#3a3228"), transparent: true, roughness: 0.95, bumpMap: engr, bumpScale: 6, alphaMap: engr, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  daisCarve.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <alphamap_fragment>", "diffuseColor.a *= (1.0 - texture2D(alphaMap, vAlphaMapUv).g) * 0.55;"); };
+  { const lathe = (pts, mat, seg) => { const m = new THREE.Mesh(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg || 128), mat); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
+    lathe([[0, -0.36], [2.05, -0.36], [2.1, -0.33], [2.1, -0.24], [2.04, -0.22], [1.78, -0.22], [1.76, -0.2], [1.7, -0.18], [1.66, -0.15], [1.66, -0.05], [1.70, -0.035], [1.70, -0.012], [1.66, 0], [0, 0]], daisStone);
+    const top = new THREE.Mesh(new THREE.CircleGeometry(1.655, 128).rotateX(-Math.PI / 2), daisTop); top.position.y = 0.001; top.receiveShadow = true; scene.add(top);
+    const car = new THREE.Mesh(new THREE.CircleGeometry(1.6, 128).rotateX(-Math.PI / 2), daisCarve); car.position.y = 0.003; car.receiveShadow = true; scene.add(car); }
+  // soft contact shadow / AO pool under the feet (in addition to the real-time shadow map and GTAO)
+  { const cv = document.createElement("canvas"); cv.width = cv.height = 256; const g = cv.getContext("2d"); const gr = g.createRadialGradient(128, 128, 8, 128, 128, 128);
+    gr.addColorStop(0, "rgba(0,0,0,0.55)"); gr.addColorStop(0.45, "rgba(0,0,0,0.25)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+    m.position.y = 0.004; m.renderOrder = 2; scene.add(m); }
+  function boulder(seed, s) { const g = new THREE.IcosahedronGeometry(1, 5), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i); const n = fbm(v.x * 1.6 + seed, v.y * 1.6, v.z * 1.6, 5); v.multiplyScalar(0.75 + 0.55 * n); v.y *= 0.7; p.setXYZ(i, v.x, v.y, v.z); }
+    g.computeVertexNormals(); const m = new THREE.Mesh(g, rockMat); m.scale.setScalar(s); m.castShadow = m.receiveShadow = true; return m; }
+  [[-2.4, -0.45, -0.9, 0.5, 1], [2.5, -0.5, -0.4, 0.6, 2], [1.9, -0.35, -1.9, 0.35, 3], [-1.5, -0.4, -2.2, 0.4, 4], [3.4, -1.3, -3.0, 1.2, 5], [-3.6, -1.5, -2.6, 1.4, 6]].forEach(([x, y, z, s, k]) => { const b = boulder(k * 3.1, s); b.position.set(x, y, z); b.rotation.y = k; scene.add(b); });
+  // ---------- the vista: Cycles-rendered parallax layers (blender4/render_vista.py; CC0 Poly Haven models + textures, Nishita sky).
+  // Each layer is a camera-facing plane placed at its true depth and sized to the render camera's frustum, so the live camera's small
+  // moves give real parallax. The planes write no depth, so the bokeh pass treats them as far background (soft DOF) and the GPU budget
+  // stays with the character. Layer depths are metres from the render camera.
+  const VISTA = { cam: new THREE.Vector3(0, 1.15, 7.0), target: new THREE.Vector3(0, 0.95, 0), fovV: 50, aspect: 1.5, layers: [["sky", 900], ["far", 260], ["mid", 48], ["near", 14]] };
+  const vistaPlanes = [];
+  { const fwd = VISTA.target.clone().sub(VISTA.cam).normalize(), tl = new THREE.TextureLoader(), tanH = Math.tan(THREE.MathUtils.degToRad(VISTA.fovV / 2));
+    VISTA.layers.forEach(([name, d], i) => { const h = 2 * d * tanH * 1.04, w = h * VISTA.aspect;
+      const tx = tl.load("vista/vista_" + name + ".webp"); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+      const m = new THREE.MeshBasicMaterial({ map: tx, transparent: name !== "sky", depthWrite: false, fog: false, toneMapped: false });
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); p.position.copy(VISTA.cam).addScaledVector(fwd, d); p.lookAt(VISTA.cam); p.renderOrder = -10 + i;
+      p.userData.base = p.position.clone(); p.userData.k = [0, 0.004, 0.02, 0.05][i]; p.userData.d = d; scene.add(p); vistaPlanes.push(p); }); }
+  // light shafts: soft additive beams slanting in from the low sun, drifting slowly
+  const shafts = []; { const cv = document.createElement("canvas"); cv.width = 64; cv.height = 256; const g = cv.getContext("2d"); const gr = g.createLinearGradient(0, 0, 64, 0);
+    gr.addColorStop(0, "rgba(255,210,150,0)"); gr.addColorStop(0.5, "rgba(255,210,150,0.55)"); gr.addColorStop(1, "rgba(255,210,150,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 256);
+    const vg = g.createLinearGradient(0, 0, 0, 256); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(0.3, "rgba(0,0,0,1)"); vg.addColorStop(1, "rgba(0,0,0,0)"); g.globalCompositeOperation = "destination-in"; g.fillStyle = vg; g.fillRect(0, 0, 64, 256);
+    const t = new THREE.CanvasTexture(cv);
+    for (let i = 0; i < 5; i++) { const m = new THREE.MeshBasicMaterial({ map: t, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.10 + 0.05 * i % 3, toneMapped: false });
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(2.2 + i * 0.8, 26), m); q.position.set(-9 + i * 3.4, 6, -16 - i * 2); q.rotation.z = -0.5; q.renderOrder = -5; q.userData.p = i * 1.7; scene.add(q); shafts.push(q); } }
+  const grassMat = { userData: { t: { value: 0 } } };
+  // ---------- brazier with fire (lit at night)
+  const brazier = new THREE.Group(); const iron = new THREE.MeshStandardMaterial({ color: hex("#3a3633"), metalness: 0.9, roughness: 0.55 });
+  iron.roughnessMap = ktxTex("metal_plate_arm", false, 1); iron.normalMap = ktxTex("metal_plate_nor_gl", false, 1);
+  const bowl = new THREE.Mesh(new THREE.LatheGeometry([[0.02, 0], [0.18, 0.02], [0.26, 0.14], [0.28, 0.2], [0.25, 0.2]].map(([x, y]) => new THREE.Vector2(x, y)), 32), iron); bowl.position.y = 0.62;
+  const legG = new THREE.CylinderGeometry(0.018, 0.022, 0.66, 8); for (let i = 0; i < 3; i++) { const l = new THREE.Mesh(legG, iron); const a = i * 2.094; l.position.set(Math.cos(a) * 0.14, 0.32, Math.sin(a) * 0.14); l.rotation.z = Math.cos(a) * 0.25; l.rotation.x = -Math.sin(a) * 0.25; brazier.add(l); }
+  brazier.add(bowl); brazier.traverse((o) => { if (o.isMesh) o.castShadow = true; }); brazier.position.set(-1.25, 0, -0.9); scene.add(brazier);
+  const fireN = 260, fireG = new THREE.BufferGeometry(), fireP = new Float32Array(fireN * 3), fireL = new Float32Array(fireN);
+  for (let i = 0; i < fireN; i++) fireL[i] = Math.random();
+  fireG.setAttribute("position", new THREE.BufferAttribute(fireP, 3)); fireG.setAttribute("aLife", new THREE.BufferAttribute(fireL, 1));
+  const fireM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uOn: { value: 0 } },
+    vertexShader: "attribute float aLife; varying float vL; void main(){ vL=aLife; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=(1.0-aLife)*110.0/-mv.z; gl_Position=projectionMatrix*mv; }",
+    fragmentShader: "uniform float uOn; varying float vL; void main(){ float d=length(gl_PointCoord-0.5); float a=smoothstep(0.5,0.0,d)*(1.0-vL)*uOn; vec3 c=mix(vec3(1.0,0.85,0.4),vec3(0.9,0.25,0.05),vL); gl_FragColor=vec4(c*a*1.6,a); }" });
+  const fire = new THREE.Points(fireG, fireM); fire.position.set(-1.25, 0.83, -0.9); fire.frustumCulled = false; scene.add(fire);
+  const fireLight = new THREE.PointLight(hex("#ff9a4a"), 0, 6, 1.6); fireLight.position.set(-1.25, 1.05, -0.9); scene.add(fireLight);
+  // ---------- motes (sunlit dust by day, fireflies low by night) and a few far birds
+  const motesN = 220, mg = new THREE.BufferGeometry(), mp = new Float32Array(motesN * 3);
+  for (let i = 0; i < motesN; i++) { mp[i * 3] = (Math.random() - 0.5) * 5; mp[i * 3 + 1] = Math.random() * 1.6; mp[i * 3 + 2] = (Math.random() - 0.5) * 4; }
+  mg.setAttribute("position", new THREE.BufferAttribute(mp, 3));
+  const motesM = new THREE.PointsMaterial({ size: 0.018, color: hex("#fff4d6"), transparent: true, opacity: 0.5, depthWrite: false }); const motes = new THREE.Points(mg, motesM); scene.add(motes);
+  const birds = [];
+  // ---------- lights: warm key (sun / moon), cool fill, rim, sky hemi
+  const key = new THREE.DirectionalLight(hex("#ffe1bd"), 3.4); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -2.4, right: 2.4, top: 3.0, bottom: -1.2, near: 0.5, far: 16 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02; key.shadow.radius = 4; key.shadow.blurSamples = 12;
+  const fill = new THREE.DirectionalLight(hex("#a9c2ff"), 0.9); const rim = new THREE.DirectionalLight(hex("#fff0dc"), 2.6);
+  const hemi = new THREE.HemisphereLight(hex("#cfe0ff"), hex("#4a4232"), 0.45);
+  scene.add(key, key.target, fill, rim, hemi);
+  // far-scene sun shadow (ruin + trees do not need it; the key shadow is framed tightly on the character and ledge)
+  function applyTime() {
+    const day = timeMode === "day";
+    scene.background = day ? skyDay : skyNight; scene.environment = day ? envDay : envNight;
+    scene.backgroundIntensity = day ? 1.0 : 1.0; scene.environmentIntensity = day ? 0.9 : 0.55;
+    scene.fog.color.copy(day ? FOGDAY : FOGNIGHT); scene.fog.density = day ? 0.0042 : 0.006;
+    key.color.set(day ? "#ffc98e" : "#a8bfff"); key.intensity = day ? 3.8 : 1.15; key.position.set(day ? 3.6 : -2.6, day ? 3.6 : 4.8, day ? 2.6 : 1.2);
+    fill.color.set(day ? "#a9c2ff" : "#5d6f9c"); fill.intensity = day ? 0.9 : 0.35; fill.position.set(-3.5, 1.8, 2.5);
+    rim.color.set(day ? "#fff0dc" : "#9fb8ff"); rim.intensity = day ? 2.4 : 2.2; rim.position.set(-1.8, 2.6, -3.6);
+    hemi.color.set(day ? "#cfe0ff" : "#33405e"); hemi.groundColor.set(day ? "#4a4232" : "#120f0c"); hemi.intensity = day ? 0.45 : 0.25;
+    fireLight.intensity = day ? 0.0 : 9; fireM.uniforms.uOn.value = day ? 0.35 : 1.0;
+    motesM.color.set(day ? "#fff4d6" : "#d6ff8a"); motesM.size = day ? 0.018 : 0.03; motesM.opacity = day ? 0.45 : 0.85;
+    birds.forEach((b) => (b.visible = day));
+    expo = day ? 1.0 : 1.15;
+  }
+  let expo = 1.0;
+  const fx = makeComposer(scene, camera, { ao: true, bokeh: true, bloom: 0.22, bloomThreshold: 0.92, aoRadius: 0.16 });
+  if (fx.bokeh) { fx.bokeh.enabled = true; }
+  // ================================================================= character
+  const root = new THREE.Group(); scene.add(root);
+  const models = {}, loading = {}; let cur = null, want = null, look = null;
+  let yaw = 0.35, yawVel = 0, dragging = false, zoom = 1, frameMode = "body", lastInteract = 0, inset = { l: 0, r: 0, t: 0, b: 0 };
+  const camPos = new THREE.Vector3(0, 1.2, 4.2), camTgt = new THREE.Vector3(0, 1, 0);
+  const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion();
+  const CLOTH = { human: "#2f4466", dwarf: "#7a2a1e", tiefling: "#5e1a2a", elf: "#2f5634", orc: "#4d3a24", dragon: "#1f4a44" };
+  const strands = new THREE.TextureLoader().load("tex3/strands.png"); strands.colorSpace = THREE.SRGBColorSpace; strands.anisotropy = 8;
+  const scaleTex = (n, srgb) => { const t = new THREE.TextureLoader().load("tex/scale_" + n + ".jpg"); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+  const SCALE = { a: scaleTex("albedo", true), n: scaleTex("normal", false), r: scaleTex("rough", false) };
+  function lumTint(m, strength) { // recolour a texture by its luminance (keeps texture detail, sets hue from material colour)
+    m.userData.tint = { value: strength };
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (s, r) => { if (prev) prev(s, r); s.uniforms.uTintK = m.userData.tint;
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uTintK;").replace("#include <map_fragment>", "#ifdef USE_MAP\n vec4 texelColor = texture2D( map, vMapUv ); float tl=dot(texelColor.rgb,vec3(0.299,0.587,0.114)); diffuseColor.rgb *= mix(texelColor.rgb, vec3(tl*1.9), uTintK); diffuseColor.a*=texelColor.a;\n#endif"); };
+    m.customProgramCacheKey = () => "tint" + (m.alphaTest > 0 ? "a" : "") + m.type;
+    return m; }
+  // strand-card hair: alpha-tested core layer + alpha-hashed outer layers (soft flyaway edges), root-to-tip gradient,
+  // anisotropic (along-strand) highlight, translucent sheen; sways with the head
+  function hairMat(src, cutoff, shade) {
+    const outer = cutoff > 0.5;
+    const m = new THREE.MeshPhysicalMaterial({ map: src.map || null, side: THREE.DoubleSide, roughness: 0.38, metalness: 0, sheen: 0.8, sheenRoughness: 0.3, sheenColor: new THREE.Color(1, 0.92, 0.8),
+      anisotropy: 0.85, anisotropyRotation: Math.PI / 2, specularIntensity: 0.9 });
+    if (outer) { m.alphaHash = true; } else { m.alphaTest = cutoff; }
+    m.userData.shade = shade; m.userData.sway = { value: new THREE.Vector2() }; m.userData.top = { value: 1.7 };
+    lumTint(m, 1.0); const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (s, r) => { prev(s, r); s.uniforms.uSway = m.userData.sway; s.uniforms.uTop = m.userData.top;
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform vec2 uSway; uniform float uTop; varying float vRoot;").replace("#include <begin_vertex>", "#include <begin_vertex>\n{ float k=clamp((uTop-position.y)/0.32,0.0,1.0); vRoot=k; k*=k; transformed.xz+=uSway*k*0.05; }");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vRoot;").replace("#include <color_fragment>", "#include <color_fragment>\n diffuseColor.rgb *= mix(0.55, 1.18, smoothstep(0.0, 0.9, vRoot));"); };
+    m.customProgramCacheKey = () => "hair2" + (outer ? "h" : "t") + cutoff; return m; }
+  function eyeMat(src) {
+    const m = new THREE.MeshPhysicalMaterial({ map: src.map || null, alphaTest: 0.5, roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, ior: 1.376, specularIntensity: 1 });
+    m.userData.iris = { value: new THREE.Color("#556070") };
+    m.onBeforeCompile = (s) => { s.uniforms.uIris = m.userData.iris;
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uIris;").replace("#include <map_fragment>",
+        "#include <map_fragment>\n{ float lum=dot(diffuseColor.rgb,vec3(0.33)); float sat=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b))-min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b)); float iris=smoothstep(0.62,0.42,lum)*smoothstep(0.03,0.12,sat+0.1*(1.0-lum)); float pupil=smoothstep(0.10,0.04,lum); diffuseColor.rgb=mix(diffuseColor.rgb, uIris*(0.35+1.5*lum), iris*(1.0-pupil)); diffuseColor.rgb=mix(diffuseColor.rgb, vec3(0.012), pupil); }"); };
+    m.customProgramCacheKey = () => "eye"; return m; }
+  function dragonEyeMat() {
+    const m = new THREE.MeshPhysicalMaterial({ roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0.25 });
+    m.userData.iris = { value: new THREE.Color("#d8a020") };
+    m.onBeforeCompile = (s) => { s.uniforms.uIris = m.userData.iris; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vU;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvU=uv;");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uIris; varying vec2 vU;").replace("#include <map_fragment>",
+        "{ vec2 q=vU-0.5; float r=length(q); float slit=smoothstep(0.035,0.02,abs(q.x)*(1.0+3.0*q.y*q.y))*step(r,0.42); float ring=0.6+0.4*sin(atan(q.y,q.x)*40.0)*0.3+0.5*r; diffuseColor.rgb=mix(uIris*ring, uIris*0.25, smoothstep(0.38,0.5,r)); diffuseColor.rgb=mix(diffuseColor.rgb, vec3(0.01), slit); }")
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance*=diffuseColor.rgb;"); };
+    m.customProgramCacheKey = () => "deye"; return m; }
+  // in-house pore / micro-wrinkle detail normal map (procedural, tangent space), tiled finely over the skin UVs
+  const PORES = (() => { const S = 512, cv = document.createElement("canvas"); cv.width = cv.height = S; const g = cv.getContext("2d"); const h = new Float32Array(S * S);
+    for (let i = 0; i < 9000; i++) { const x = Math.random() * S | 0, y = Math.random() * S | 0, r = 1 + Math.random() * 1.6, d = 0.4 + Math.random() * 0.6;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const q = Math.hypot(dx, dy) / r; if (q < 1.6) h[((y + dy + S) % S) * S + ((x + dx + S) % S)] -= d * Math.exp(-q * q * 2); } }
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) h[y * S + x] += 0.25 * Math.sin((x + 0.3 * y) * 0.21) * Math.sin(y * 0.05);
+    const im = g.createImageData(S, S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const hx = h[y * S + (x + 1) % S] - h[y * S + (x + S - 1) % S], hy = h[((y + 1) % S) * S + x] - h[((y + S - 1) % S) * S + x];
+      const n = new THREE.Vector3(-hx * 1.2, -hy * 1.2, 1).normalize(); const o = (y * S + x) * 4; im.data[o] = (n.x * 0.5 + 0.5) * 255; im.data[o + 1] = (n.y * 0.5 + 0.5) * 255; im.data[o + 2] = (n.z * 0.5 + 0.5) * 255; im.data[o + 3] = 255; }
+    g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; return t; })();
+  // subsurface approximation: wrapped, red-shifted diffuse for light bleeding through skin at the terminator
+  const SSS_CHUNK = THREE.ShaderChunk.lights_physical_pars_fragment.replace("vec3 irradiance = dotNL * directLight.color;",
+    "float wrapNL = saturate( ( dot( geometryNormal, directLight.direction ) + 0.45 ) / 1.45 ); vec3 irradiance = ( dotNL + uSSS * vec3( 0.95, 0.38, 0.22 ) * max( 0.0, wrapNL - dotNL ) ) * directLight.color;");
+  function skinMat(race, src) {
+    const dr = race === "dragon";
+    const m = new THREE.MeshPhysicalMaterial({ roughness: dr ? 0.62 : 0.52, metalness: 0, sheen: dr ? 0.3 : 0.5, sheenRoughness: 0.5, sheenColor: hex(dr ? "#9aa880" : "#ff8a6a"), clearcoat: dr ? 0.25 : 0.06, clearcoatRoughness: 0.45,
+      map: dr ? SCALE.a : (src.map || null), normalMap: dr ? SCALE.n : PORES, roughnessMap: dr ? SCALE.r : null, emissive: new THREE.Color(0, 0, 0), emissiveIntensity: 1.6 });
+    if (dr) { m.normalScale.set(0.7, 0.7); m.clearcoat = 0.1; } else { m.normalScale.set(0.35, 0.35); }
+    m.userData.nrep = { value: dr ? 8.0 : 46.0 }; m.userData.sss = { value: dr ? 0.35 : 1.0 };
+    m.userData.over = { value: null }; m.userData.rep = { value: dr ? 8.0 : 1.0 }; m.userData.tint = { value: dr ? 1.0 : 0.82 };
+    m.onBeforeCompile = (s) => { s.uniforms.uOver = m.userData.over; s.uniforms.uRep = m.userData.rep; s.uniforms.uTintK = m.userData.tint; s.uniforms.uNRep = m.userData.nrep; s.uniforms.uSSS = m.userData.sss;
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uOver; uniform float uRep; uniform float uTintK; uniform float uNRep; uniform float uSSS;").replace("#include <lights_physical_pars_fragment>", SSS_CHUNK)
+        .replace("#include <map_fragment>", "#ifdef USE_MAP\n vec4 texelColor = texture2D( map, vMapUv*uRep ); float tl=dot(texelColor.rgb,vec3(0.299,0.587,0.114)); diffuseColor.rgb *= mix(texelColor.rgb, vec3(tl*1.75), uTintK);\n vec4 ov=texture2D(uOver, vMapUv); diffuseColor.rgb=mix(diffuseColor.rgb, ov.rgb, ov.a);\n#endif")
+        .replace("#include <normal_fragment_maps>", "#ifdef USE_NORMALMAP_TANGENTSPACE\n vec3 mapN = texture2D( normalMap, vNormalMapUv*uNRep ).xyz * 2.0 - 1.0; mapN.xy *= normalScale; normal = normalize( tbn * mapN );\n#endif")
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = roughness;\n#ifdef USE_ROUGHNESSMAP\n roughnessFactor *= texture2D( roughnessMap, vRoughnessMapUv*uRep ).g;\n#else\n roughnessFactor *= 0.9 + 0.35 * (1.0 - texture2D( normalMap, vNormalMapUv*uNRep ).b) * 6.0;\n#endif")
+        .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse += reflectedLight.directDiffuse * vec3(0.20,0.05,0.02) + diffuseColor.rgb * vec3(0.05,0.015,0.008);"); };
+    m.customProgramCacheKey = () => "skin" + race; return m; }
+  function setupModel(key, race, g) {
+    const sc = g.scene, info = { race, key, root: sc, bones: {}, mats: {}, hair: {}, hairList: [], beards: {}, horns: {}, morphMeshes: [], skinMeshes: [] };
+    sc.traverse((o) => { if (o.isBone) info.bones[o.name] = o; });
+    const list = []; sc.traverse((o) => { if (o.isMesh) list.push(o); });
+    const groupOf = (o) => { let p = o; while (p && p.parent && p.parent !== sc && !/^(Hair_|Beard_|Horn)/.test(p.name)) p = p.parent; return p; };
+    const tagName = (o) => { let p = o; while (p && p !== sc) { if (/^(Hair_|Beard_|Horn[ABC])/.test(p.name)) return p.name; p = p.parent; } return o.name; };
+    let skin = null; const capeC = hex(CLOTH[race]);
+    list.forEach((o) => {
+      o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+      const n = (o.material && o.material.name) || "", tn = tagName(o);
+      if (o.morphTargetDictionary) info.morphMeshes.push(o);
+      if (/Icosphere/.test(o.name)) { o.visible = false; return; }
+      if (/^Hair_/.test(tn)) { const nm = tn.replace(/^Hair_/, "").replace(/\d+$/, (d) => d); const src = o.material;
+        const layers = [o]; o.material = hairMat(src, 0.3, 0.72);
+        [[0.010, 0.55, 0.88], [0.022, 0.8, 1.0]].forEach(([d, cut, sh]) => { const c = o.clone(); c.material = hairMat(src, cut, sh); c.geometry = o.geometry.clone();
+          const p = c.geometry.attributes.position, nn = c.geometry.attributes.normal; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + nn.getX(i) * d * 0.5, p.getY(i) + nn.getY(i) * d * 0.5, p.getZ(i) + nn.getZ(i) * d * 0.5);
+          o.parent.add(c); c.bind(o.skeleton, o.bindMatrix); layers.push(c); });
+        (info.hair[tn] = info.hair[tn] || []).push(...layers); layers.forEach((l) => info.hairList.push(l.material)); return; }
+      if (/^Beard_/.test(tn)) { o.material = hairMat({ map: strands }, 0.3, 0.8); o.material.side = THREE.DoubleSide; (info.beards[tn] = info.beards[tn] || []).push(o); info.hairList.push(o.material); return; }
+      if (race === "tiefling" && /^Tail/.test(tn)) { o.material = info.mats.tail = info.mats.tail || (() => { const m = new THREE.MeshPhysicalMaterial({ roughness: 0.55, sheen: 0.4, sheenColor: hex("#ff9070"), clearcoat: 0.15 }); m.normalMap = ktxTex("brown_leather_nor_gl", false, 2); m.normalScale.set(0.35, 0.35); return m; })(); return; }
+      if (/^Horn[ABC]/.test(tn)) { const st = tn[4]; const m = (info.mats.horn = info.mats.horn || new THREE.MeshPhysicalMaterial({ roughness: 0.55, clearcoat: 0.4, clearcoatRoughness: 0.35, color: hex(race === "dragon" ? "#cdb98a" : "#4a3a2e") }));
+        if (!m.normalMap) { m.normalMap = ktxTex("rock_face_nor_gl", false, 1.5); m.roughnessMap = ktxTex("rock_face_arm", false, 1.5); }
+        o.material = m; (info.horns[st] = info.horns[st] || []).push(o); return; }
+      if (/\.body$|^Human\.body/.test(n) || o.name === "Human" || /^Human$/.test(tn)) { if (!skin) skin = info.mats.skin = skinMat(race, o.material); o.material = skin; info.skinMeshes.push(o); return; }
+      if (/high-poly|low-poly/.test(n)) { o.material = info.mats.eye = eyeMat(o.material); return; }
+      if (/eyebrow|eyelash/.test(n)) { const m = o.material; m.alphaTest = 0.35; m.transparent = false; m.side = THREE.DoubleSide; m.depthWrite = true; (info.mats.brow = info.mats.brow || []).push(m); return; }
+      if (/teeth|tongue/.test(n)) { o.material.roughness = 0.35; o.material.transparent = false; return; }
+      const set = (m) => { o.material = m; };
+      if (n === "Plate") set(info.mats.plate = info.mats.plate || (() => { const m = new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 1, clearcoat: 0.15, clearcoatRoughness: 0.4, envMapIntensity: 1.2 });
+          m.map = ktxTex("engraved_steel_diffuse", true, 1); m.normalMap = ktxTex("engraved_steel_nor_gl", false, 1); m.roughnessMap = m.metalnessMap = ktxTex("engraved_steel_arm", false, 1); m.aoMap = m.roughnessMap;
+          m.color.set(race === "dwarf" ? "#e6c690" : race === "elf" ? "#dfe6e8" : race === "orc" ? "#a8a29a" : race === "tiefling" ? "#c9b7b2" : "#d6dade"); return m; })());
+      else if (n === "Leather" || n === "Trim") set(info.mats.leather = info.mats.leather || (() => { const m = pbr("brown_leather", 1); m.color.set("#8a6040"); return m; })());
+      else if (n === "Strap") set(info.mats.strap = info.mats.strap || (() => { const m = pbr("brown_leather", 1); m.color.set("#5a3a24"); return m; })());
+      else if (n === "Linen") set(info.mats.linen = info.mats.linen || (() => { const m = pbr("rough_linen", 1); m.color.set("#a8916c"); return m; })());
+      else if (n === "Wool") set(info.mats.wool = info.mats.wool || (() => { const m = pbr("poly_wool_herringbone", 1); m.color.set("#8a7c68"); return m; })());
+      else if (n === "Skirt") set(info.mats.skirt = info.mats.skirt || (() => { const m = pbr("poly_wool_herringbone", 1); m.color.copy(capeC).lerp(hex("#3a3530"), 0.55); m.side = THREE.DoubleSide; return m; })());
+      else if (n === "Tabard" || n === "Cape") set(info.mats.cape = info.mats.cape || (() => { const m = new THREE.MeshPhysicalMaterial({ roughness: 1, sheen: 1, sheenRoughness: 0.55, side: THREE.DoubleSide });
+          m.map = ktxTex("quatrefoil_jacquard_fabric_diffuse", true, 1); m.normalMap = ktxTex("quatrefoil_jacquard_fabric_nor_gl", false, 1); m.roughnessMap = ktxTex("quatrefoil_jacquard_fabric_arm", false, 1);
+          m.color.copy(capeC).multiplyScalar(1.6); m.sheenColor.copy(capeC).multiplyScalar(2.2); return m; })());
+      else if (n === "Brass") set(info.mats.brass = info.mats.brass || (() => { const m = new THREE.MeshStandardMaterial({ color: hex("#c9a25a"), metalness: 1, roughness: 0.32 }); m.roughnessMap = ktxTex("metal_plate_arm", false, 1); return m; })());
+      else if (n === "Tusk") set(info.mats.tusk = info.mats.tusk || (() => { const m = new THREE.MeshPhysicalMaterial({ color: hex("#efe4c8"), roughness: 0.38, clearcoat: 0.5 }); m.normalMap = ktxTex("plastered_stone_wall_nor_gl", false, 3); m.normalScale.set(0.3, 0.3); return m; })());
+      else if (n === "Claw") set(new THREE.MeshPhysicalMaterial({ color: hex("#1e1a16"), roughness: 0.3, clearcoat: 0.8 }));
+      else if (n === "DragonHide" || n === "DragonBelly") { const belly = n === "DragonBelly"; const m = (info.mats[n] = info.mats[n] || new THREE.MeshPhysicalMaterial({ map: SCALE.a, normalMap: SCALE.n, roughnessMap: SCALE.r, roughness: 0.6, clearcoat: 0.3, clearcoatRoughness: 0.4, sheen: 0.3, sheenColor: hex("#9aa880") }));
+        if (!m.userData.tint) { lumTint(m, 1.0); m.normalScale.set(1.3, 1.3); } o.material = m; if (belly) info.mats.belly = m; else info.mats.hide = m; }
+      else if (n === "DragonEye") { o.material = info.mats.deye = info.mats.deye || dragonEyeMat(); }
+    });
+    // hide everything optional; look decides
+    Object.values(info.hair).forEach((a) => a.forEach((o) => (o.visible = false))); Object.values(info.beards).forEach((a) => a.forEach((o) => (o.visible = false))); Object.values(info.horns).forEach((a) => a.forEach((o) => (o.visible = false)));
+    info.hairKeys = Object.keys(info.hair).sort((a, b) => list.findIndex((o) => o.name.startsWith(a)) - list.findIndex((o) => o.name.startsWith(b)));
+    sc.updateMatrixWorld(true);
+    const hb = bone(info, "head"); if (hb) { const v = new THREE.Vector3(); hb.getWorldPosition(v); info.headY = v.y; info.hairList.forEach((m) => (m.userData.top.value = v.y + 0.02)); }
+    // overlay canvas for scars / tattoos (skin UV space) and a rune glow canvas
+    info.over = document.createElement("canvas"); info.over.width = info.over.height = 1024; info.overTex = new THREE.CanvasTexture(info.over); info.overTex.flipY = false; info.overTex.colorSpace = THREE.SRGBColorSpace;
+    info.glow = document.createElement("canvas"); info.glow.width = info.glow.height = 1024; info.glowTex = new THREE.CanvasTexture(info.glow); info.glowTex.flipY = false; info.glowTex.colorSpace = THREE.SRGBColorSpace;
+    if (skin) { skin.userData.over.value = info.overTex; skin.emissiveMap = info.glowTex; skin.emissive.set("#ffffff"); }
+    info.blinkT = 2 + Math.random() * 3; info.blink = 0; info.look = { yaw: 0, pitch: 0, ty: 0, tp: 0, t: 1.5 }; info.eye = { y: 0, p: 0 };
+    info.sway = new THREE.Vector2(); info.swayV = new THREE.Vector2(); info.prevHead = new THREE.Vector3(); info.headVel = new THREE.Vector3();
+    info.rest = {}; for (const k in info.bones) info.rest[k] = info.bones[k].quaternion.clone();
+    return info;
+  }
+  function bone(m, n) { const B = m.bones; return B[n] || B[n.replace(".", "")] || B[n.replace(".", "_")]; }
+  // ---------- drop-in hero GLBs (ready-made, sourced models: one fused, textured mesh; no skeleton needed).
+  // A key listed here replaces the procedural MPFB build. Idle life (breathing, head look-at, cape drift) is done in the vertex shader
+  // from per-vertex weights computed at load, so any upright, front-facing (+Z) GLB drops in. Sources/licences: CREDITS-ASSETS.md.
+  const HERO = { human_m: { url: "models/hero/human_m.glb", height: 1.88, neck: 0.835, idle: false } };   // Meshy warrior base (static until the crew's rig lands)
+  function setupHero(key, race, g, cfg) {
+    const root = new THREE.Group(); const meshes = []; g.scene.updateMatrixWorld(true);
+    g.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    const box = new THREE.Box3(); const toF32 = (geo) => { for (const k of Object.keys(geo.attributes)) { const a = geo.attributes[k]; if (a.array instanceof Float32Array && !a.isInterleavedBufferAttribute) continue;
+        const n = a.count, s = a.itemSize, f = new Float32Array(n * s), get = [a.getX, a.getY, a.getZ, a.getW];
+        for (let i = 0; i < n; i++) for (let j = 0; j < s; j++) f[i * s + j] = get[j].call(a, i);
+        geo.setAttribute(k, new THREE.BufferAttribute(f, s)); } };   // meshopt-quantized (int16/int8 normalized) attributes would clamp when transformed
+    meshes.forEach((o) => { o.geometry = o.geometry.clone(); toF32(o.geometry); o.geometry.applyMatrix4(o.matrixWorld); o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox); });
+    const H0 = box.max.y - box.min.y, s = cfg.height / H0, cx = (box.max.x + box.min.x) / 2, cz = (box.max.z + box.min.z) / 2;
+    const Hh = cfg.height, neckY = cfg.neck * Hh, zc = 0;
+    const U = { uHead: { value: new THREE.Matrix3() }, uPivot: { value: new THREE.Vector3(0, neckY, 0.0) }, uBreath: { value: 0 }, uCape: { value: new THREE.Vector2() } };
+    meshes.forEach((o) => { const geo = o.geometry; geo.translate(-cx, -box.min.y, -cz); geo.scale(s, s, s); geo.computeBoundingBox();
+      const p = geo.attributes.position, n = p.count, aH = new Float32Array(n), aB = new Float32Array(n), aC = new Float32Array(n);
+      const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+      for (let i = 0; i < n; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        aH[i] = ss(neckY - 0.03, neckY + 0.07, y) * (1 - ss(0.13, 0.22, Math.abs(x)));
+        aB[i] = ss(0.58 * Hh, 0.68 * Hh, y) * (1 - ss(0.76 * Hh, 0.82 * Hh, y));
+        aC[i] = ss(0.0, -0.18, z) * ss(0.78 * Hh, 0.1 * Hh, y); }   // cape: behind the body, more toward the hem
+      geo.setAttribute("aHead", new THREE.BufferAttribute(aH, 1)); geo.setAttribute("aBreath", new THREE.BufferAttribute(aB, 1)); geo.setAttribute("aCape", new THREE.BufferAttribute(aC, 1));
+      const src = o.material; const m = new THREE.MeshPhysicalMaterial({ map: src.map, normalMap: src.normalMap, roughnessMap: src.roughnessMap, metalnessMap: src.metalnessMap,
+        roughness: src.roughness ?? 1, metalness: src.metalness ?? 1, emissiveMap: src.emissiveMap || null, emissive: src.emissive ? src.emissive.clone() : new THREE.Color(0), aoMap: src.aoMap || null,
+        envMapIntensity: 1.1, clearcoat: 0.05, clearcoatRoughness: 0.5, side: THREE.FrontSide });
+      if (src.normalScale) m.normalScale.copy(src.normalScale);
+      m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U);
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aHead; attribute float aBreath; attribute float aCape; uniform mat3 uHead; uniform vec3 uPivot; uniform float uBreath; uniform vec2 uCape;")
+          .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = normalize(mix(objectNormal, uHead * objectNormal, aHead));")
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = mix(transformed, uHead * (transformed - uPivot) + uPivot, aHead);\ntransformed.xz += transformed.xz * uBreath * aBreath;\ntransformed.xz += uCape * aCape * aCape;"); };
+      m.customProgramCacheKey = () => "hero";
+      const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; root.add(mesh); });
+    return { key, race, root, hero: true, heroU: U, cfg, mats: {}, hair: {}, beards: {}, horns: {}, skinMeshes: [], hairList: [], hairKeys: [], bones: {}, rest: {}, headY: neckY + 0.13,
+      look: { yaw: 0, pitch: 0, ty: 0, tp: 0, t: 1.5 }, eye: { y: 0, p: 0 }, blinkT: 3, blink: 0 };
+  }
+  const _hm = new THREE.Matrix4(), _he = new THREE.Euler();
+  function heroUpdate(m, dt, t) {
+    if (!m.cfg || m.cfg.idle === false) return;   // static drop-in: no shader deformation until a rigged version replaces it
+    const lk = m.look; lk.t -= dt;
+    if (lk.t <= 0) { lk.t = 2 + Math.random() * 3; const toCam = Math.random() < 0.6; lk.tp = (Math.random() - 0.5) * 0.1; if (toCam) { let a = -yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); lk.ty = Math.max(-0.45, Math.min(0.45, a)); } else lk.ty = (Math.random() - 0.5) * 0.6; }
+    const ease = 1 - Math.pow(0.02, dt); lk.yaw += (lk.ty - lk.yaw) * ease * 0.5; lk.pitch += (lk.tp - lk.pitch) * ease * 0.5;
+    _he.set(lk.pitch, lk.yaw, 0); _hm.makeRotationFromEuler(_he); m.heroU.uHead.value.setFromMatrix4(_hm);
+    m.heroU.uBreath.value = 0.006 * Math.sin(t * 1.55);
+    const br = 0.5 * Math.sin(t * 0.7) + 0.3 * Math.sin(t * 1.9 + 1.3); m.heroU.uCape.value.set(0.012 * br - yawVel * 0.02, -0.01 - 0.008 * Math.abs(br));
+  }
+  function load(race, sex) { const key = race + "_" + (sex || "m"); if (models[key]) return Promise.resolve(models[key]); if (loading[key]) return loading[key];
+    const hc = HERO[key];
+    if (hc) return (loading[key] = new Promise((res, rej) => gltf.load(hc.url, (g) => { models[key] = setupHero(key, race, g, hc); res(models[key]); }, undefined, rej)));
+    return (loading[key] = new Promise((res, rej) => gltf.load("models/chars/" + key + ".glb", (g) => { models[key] = setupModel(key, race, g); res(models[key]); }, undefined, rej))); }
+  // ---------- face landmarks -> skin UV (for painting scars and tattoos onto the face)
+  function landmarkUV(m) { if (m.lmk) return m.lmk; const sk = m.skinMeshes[0]; if (!sk) return null;
+    const eL = bone(m, "eye.L"), eR = bone(m, "eye.R"); if (!eL || !eR) return null;
+    m.root.updateMatrixWorld(true); const a = new THREE.Vector3(), b = new THREE.Vector3(); eL.getWorldPosition(a); eR.getWorldPosition(b);
+    const inv = new THREE.Matrix4().copy(sk.matrixWorld).invert(); a.applyMatrix4(inv); b.applyMatrix4(inv);
+    const mid = a.clone().add(b).multiplyScalar(0.5), e = a.distanceTo(b), xs = Math.sign(a.x - b.x) || 1;
+    const P = sk.geometry.attributes.position, U = sk.geometry.attributes.uv; const idx = [];
+    for (let i = 0; i < P.count; i++) { const y = P.getY(i), z = P.getZ(i); if (Math.abs(y - mid.y) < 2.6 * e && z > mid.z - 1.6 * e && Math.abs(P.getX(i) - mid.x) < 1.8 * e) idx.push(i); }
+    m.lmk = { find(u, v) { // u: eye-distance units toward the character's left, v: up
+      const px = mid.x + xs * u * e, py = mid.y + v * e; let best = -1, bs = 1e9;
+      for (const i of idx) { const dx = P.getX(i) - px, dy = P.getY(i) - py, s = Math.hypot(dx, dy) - 0.35 * (P.getZ(i) - mid.z); if (s < bs) { bs = s; best = i; } }
+      return best < 0 ? null : [U.getX(best) * 1024, U.getY(best) * 1024]; } };
+    return m.lmk; }
+  const SCARS = [null,
+    [[[0.55, -0.25], [0.95, -0.95]]],                         // cheek slash
+    [[[-0.7, 0.55], [-0.45, 0.15]], [[-0.62, 0.05], [-0.5, -0.25]]], // brow cut through the eye
+    [[[0.35, -1.55], [0.95, -1.15]]],                          // jaw scar
+    [[[-0.55, -0.15], [0.45, -0.55]]]];                        // across the nose
+  const TATS = [null,
+    { lines: [[[-0.9, 0.62], [-0.3, 0.72], [0.3, 0.72], [0.9, 0.62]], [[-0.15, 0.95], [0, 1.25], [0.15, 0.95]]], w: 5 },
+    { lines: [[[0.55, -0.15], [0.75, -0.75]], [[0.75, -0.1], [0.95, -0.6]], [[-0.55, -0.15], [-0.75, -0.75]], [[-0.75, -0.1], [-0.95, -0.6]]], w: 6 },
+    { lines: [[[0, -0.95], [0, -1.6]], [[-0.25, -1.2], [-0.2, -1.55]], [[0.25, -1.2], [0.2, -1.55]]], w: 6 },
+    { lines: [[[0, 0.55], [0, 1.4]], [[-0.4, 1.0], [0.4, 1.0]], [[-0.6, 0.6], [-0.95, 0.2], [-0.8, -0.4]], [[0.6, 0.6], [0.95, 0.2], [0.8, -0.4]]], w: 5 }];
+  const RUNECOL = { tiefling: "#ff7a2a", elf: "#7fe3ff", dragon: "#ffd24a", human: "#9fd0ff", dwarf: "#ffb347", orc: "#b6ff6a" };
+  function paintFace(m, L) { const g = m.over.getContext("2d"), gl = m.glow.getContext("2d"); g.clearRect(0, 0, 1024, 1024); gl.fillStyle = "#000"; gl.fillRect(0, 0, 1024, 1024);
+    const lm = landmarkUV(m); if (lm) {
+      const stroke = (ctx2, pts, w, col) => { const uv = []; for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k <= 8; k++) { const t = k / 8, u = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, v = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t; const q = lm.find(u, v); if (q) uv.push(q); }
+        if (uv.length < 2) return; ctx2.strokeStyle = col; ctx2.lineWidth = w; ctx2.lineCap = "round"; ctx2.lineJoin = "round"; ctx2.beginPath(); ctx2.moveTo(uv[0][0], uv[0][1]); for (const q of uv) ctx2.lineTo(q[0], q[1]); ctx2.stroke(); };
+      const sc = SCARS[L.scar | 0]; if (sc) sc.forEach((pts) => { stroke(g, pts, 9, "rgba(120,60,60,0.55)"); stroke(g, pts, 4, "rgba(235,190,180,0.85)"); });
+      const tt = TATS[L.tattoo | 0]; if (tt) { const rune = !!L.runes; tt.lines.forEach((pts) => { stroke(g, pts, tt.w, rune ? "rgba(40,30,30,0.35)" : "rgba(22,30,48,0.82)"); if (rune) stroke(gl, pts, tt.w, RUNECOL[m.race] || "#9fd0ff"); }); } }
+    m.overTex.needsUpdate = true; m.glowTex.needsUpdate = true; }
+  // ---------- apply a look to the current model
+  const FACE_P = [{ cheek_high: 0.3 }, { jaw_wide: 1.4, brow_heavy: 1.2, nose_wide: 0.8, lips_full: -0.3, eye_big: -0.5 }, { face_narrow: 1.2, nose_long: 1.2, cheek_hollow: 1.0, eye_tilt: -0.6, chin_long: 0.6 }, { eye_big: 1.2, lips_full: 1.2, cheek_high: 0.9, face_narrow: 0.6, nose_long: -0.6 }, { age: 1.4, brow_heavy: 0.6, cheek_hollow: 0.8, nose_long: 0.7, jaw_wide: 0.4 }, { eye_tilt: 1.3, cheek_high: 1.2, face_narrow: 0.8, lips_full: 0.5 }, { jaw_wide: 0.8, chin_long: 1.3, nose_wide: 1.2, eye_big: -0.4 }, { nose_long: 1.4, brow_heavy: 1.0, cheek_hollow: 0.6, eye_tilt: -0.8, age: 0.6 }, { eye_big: 0.7, nose_wide: -0.6, lips_full: 0.8, jaw_wide: -0.6, chin_long: -0.4 }, { age: 0.9, jaw_wide: 1.2, brow_heavy: 1.4, nose_wide: 0.6, lips_full: -0.5 }];
+  const FACE_AGE = [0, 0.2, 0.3, 0, 1, 0, 0.3, 0.6, 0, 0.8];
+  const FACE_D = [{}, { snout_long: 1 }, { brow_heavy: 1 }, { jaw_wide: 1 }, { snout_drop: 1 }, { snout_long: 1, brow_heavy: 1 }, { jaw_wide: 1, snout_drop: 0.7 }, { snout_long: 0.6, jaw_wide: 0.6 }, { brow_heavy: 1, snout_drop: 1 }, { snout_long: 1, jaw_wide: 1, brow_heavy: 0.5 }];
+  function applyLook() {
+    if (!cur || !look) return; if (cur.hero) return; const L = look, m = cur, dr = m.race === "dragon";
+    if (m.mats.skin) m.mats.skin.color.set(dr ? L.hcolHex : L.skinHex).multiplyScalar(dr ? 1.25 : 1.12);
+    if (m.mats.tail) m.mats.tail.color.set(L.skinHex).multiplyScalar(0.95);
+    if (m.mats.hide) m.mats.hide.color.set(L.hcolHex).multiplyScalar(1.3); if (m.mats.belly) m.mats.belly.color.set(L.skinHex).multiplyScalar(1.25);
+    if (m.mats.deye) m.mats.deye.userData.iris.value.set(L.eyesHex);
+    m.hairList.forEach((h) => { h.color.set(L.hcolHex).multiplyScalar(0.62 * (h.userData.shade || 1) * 1.6); h.sheenColor.set(L.hcolHex).lerp(hex("#ffffff"), 0.5); });
+    if (m.mats.brow) m.mats.brow.forEach((b) => b.color.set(L.hcolHex).multiplyScalar(1.1));
+    if (m.mats.eye) m.mats.eye.userData.iris.value.set(L.eyesHex);
+    const hk = m.hairKeys[(L.hair | 0) % Math.max(1, m.hairKeys.length)]; m.hairKeys.forEach((k) => m.hair[k].forEach((o) => (o.visible = k === hk)));
+    const BE = ["", "Beard_short", "Beard_full", "Beard_long"][L.beard | 0] || ""; Object.keys(m.beards).forEach((k) => m.beards[k].forEach((o) => (o.visible = k.startsWith(BE) && BE !== "")));
+    const HO = "ABC"[(L.horns | 0) % 3]; Object.keys(m.horns).forEach((k) => m.horns[k].forEach((o) => (o.visible = k === HO)));
+    const P = (dr ? FACE_D : FACE_P)[(L.face | 0) % 10] || {}; const adj = L.adj || {};
+    const W = Object.assign({}, P); if (!dr) { W.jaw_wide = (W.jaw_wide || 0) + (adj.jaw || 0); W.nose_long = (W.nose_long || 0) + (adj.nose || 0); W.brow_heavy = (W.brow_heavy || 0) + (adj.brow || 0); W.cheek_high = (W.cheek_high || 0) + (adj.cheek || 0); }
+    else { W.snout_long = (W.snout_long || 0) + (adj.nose || 0); W.jaw_wide = (W.jaw_wide || 0) + (adj.jaw || 0); W.brow_heavy = (W.brow_heavy || 0) + (adj.brow || 0); }
+    m.morphMeshes.forEach((o) => { const d = o.morphTargetDictionary; for (const k in d) o.morphTargetInfluences[d[k]] = Math.max(-0.6, Math.min(1.6, W[k] || 0)); });
+    const bw = 1 + ((L.build == null ? 0.5 : L.build) - 0.5) * 0.18, hh = 1 + ((L.height == null ? 0.5 : L.height) - 0.5) * 0.1; m.root.scale.set(bw, hh, 1 + (bw - 1) * 0.7);
+    paintFace(m, L);
+  }
+  function show(race, sex) { want = race + "_" + sex; return load(race, sex).then((m) => { if (want !== m.key) return; if (cur) root.remove(cur.root); cur = m; root.add(m.root); applyLook(); }); }
+  function boneRotWorld(b, axis, ang) { if (!b || !ang) return; b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(tmpQ); tmpV.copy(axis).applyQuaternion(tmpQ.invert()); tmpQ2.setFromAxisAngle(tmpV.normalize(), ang); b.quaternion.premultiply(tmpQ2); }
+  const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
+  let speakT = 0, speakAmp = 0, tAll = 0;
+  function update(dt) {
+    const t = clock.elapsedTime; tAll += dt;
+    if (!dragging) { yawVel *= Math.pow(0.05, dt); if (t - lastInteract > 2.5) { yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); const tgt = 0.30 * Math.sin(t * 0.25) + 0.12; yawVel += ((tgt - yaw) * 0.9 - yawVel) * Math.min(1, dt * 1.5); } }
+    yaw += yawVel * dt; root.rotation.y = yaw;
+    grassMat.userData.t.value = t;
+    vistaPlanes.forEach((p) => { const k = p.userData.k * p.userData.d; p.position.set(p.userData.base.x + Math.sin(t * 0.06) * k, p.userData.base.y + Math.sin(t * 0.045 + 1.3) * k * 0.3, p.userData.base.z); });
+    shafts.forEach((q) => { q.material.opacity = 0.07 + 0.05 * (0.5 + 0.5 * Math.sin(t * 0.21 + q.userData.p)) * (timeMode === "day" ? 1 : 0.2); });
+    // fire particles
+    for (let i = 0; i < fireN; i++) { fireL[i] += dt * (0.9 + (i % 7) * 0.08); if (fireL[i] > 1) fireL[i] -= 1; const l = fireL[i], a = i * 2.39;
+      fireP[i * 3] = Math.cos(a) * 0.1 * (1 - l) + Math.sin(t * 3 + i) * 0.02 * l; fireP[i * 3 + 1] = l * 0.55; fireP[i * 3 + 2] = Math.sin(a) * 0.1 * (1 - l); }
+    fireG.attributes.position.needsUpdate = true; fireG.attributes.aLife.needsUpdate = true;
+    if (timeMode === "night") fireLight.intensity = 8 + Math.sin(t * 13) * 0.8 + Math.sin(t * 7.3) * 1.1;
+    const ma = mg.attributes.position.array; for (let i = 0; i < motesN; i++) { ma[i * 3 + 1] -= dt * (0.05 + (i % 5) * 0.015); ma[i * 3] += Math.sin(t * 0.5 + i * 1.7) * 0.0015; if (ma[i * 3 + 1] < -0.4) ma[i * 3 + 1] = 2.6; }
+    mg.attributes.position.needsUpdate = true; motesM.opacity = timeMode === "day" ? 0.45 : 0.6 + 0.35 * Math.sin(t * 2.3);
+    const fc = new THREE.Vector3(-120 + ((t * 7) % 260), 40 + Math.sin(t * 0.3) * 5, -160);
+    birds.forEach((b) => { b.position.copy(fc).add(b.userData.o); const f = Math.sin(t * 8 + b.userData.p) * 0.5; const ps = b.geometry.attributes.position; ps.setY(0, 0.3 + f); ps.setY(3, 0.3 + f); ps.needsUpdate = true; b.rotation.y = Math.PI / 2; });
+    if (cur && cur.hero) heroUpdate(cur, dt, t);
+    if (cur && !cur.hero) {
+      const m = cur, bn = (n) => bone(m, n);
+      for (const k in m.rest) m.bones[k].quaternion.copy(m.rest[k]);
+      m.root.updateMatrixWorld(true);
+      const br = Math.sin(t * 1.55), ws = Math.sin(t * 0.42);
+      boneRotWorld(bn("spine03"), AX, br * 0.012); boneRotWorld(bn("spine05"), AX, -br * 0.008); boneRotWorld(bn("spine01"), AZ, ws * 0.018); boneRotWorld(bn("spine04"), AZ, -ws * 0.012);
+      boneRotWorld(bn("clavicle.L"), AZ, br * 0.006); boneRotWorld(bn("clavicle.R"), AZ, -br * 0.006);
+      boneRotWorld(bn("upperarm01.L"), AX, Math.sin(t * 0.9 + 0.4) * 0.015); boneRotWorld(bn("upperarm01.R"), AX, Math.sin(t * 0.9 + 1.9) * 0.015);
+      m.root.updateMatrixWorld(true);
+      const lk = m.look; lk.t -= dt;
+      if (lk.t <= 0) { lk.t = 1.8 + Math.random() * 2.8; const toCam = Math.random() < 0.55; lk.tp = (Math.random() - 0.5) * 0.14; if (toCam) { let a = -yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); lk.ty = Math.max(-0.6, Math.min(0.6, a)); } else lk.ty = (Math.random() - 0.5) * 0.7; }
+      const ease = 1 - Math.pow(0.02, dt); lk.yaw += (lk.ty - lk.yaw) * ease * 0.6; lk.pitch += (lk.tp - lk.pitch) * ease * 0.6;
+      boneRotWorld(bn("neck02"), AY, lk.yaw * 0.4); boneRotWorld(bn("head"), AY, lk.yaw * 0.5); boneRotWorld(bn("head"), AX, lk.pitch);
+      m.root.updateMatrixWorld(true);
+      const ey = lk.ty - lk.yaw, ep = lk.tp - lk.pitch;
+      m.eye.y += (Math.max(-0.35, Math.min(0.35, ey * 1.6)) - m.eye.y) * Math.min(1, dt * 14); m.eye.p += (Math.max(-0.2, Math.min(0.2, ep * 1.6)) - m.eye.p) * Math.min(1, dt * 14);
+      ["L", "R"].forEach((s) => { boneRotWorld(bn("eye." + s), AY, m.eye.y); boneRotWorld(bn("eye." + s), AX, -m.eye.p); });
+      m.blinkT -= dt; if (m.blinkT <= 0) { m.blink = 0.0001; m.blinkT = 2.2 + Math.random() * 4 + (Math.random() < 0.15 ? -1.8 : 0); }
+      if (m.blink > 0) { m.blink += dt / 0.16; if (m.blink >= 1) m.blink = 0; }
+      const bl = m.blink > 0 ? Math.sin(Math.PI * m.blink) : 0;
+      ["L", "R"].forEach((s) => { boneRotWorld(bn("orbicularis03." + s), AX, bl * 0.55); boneRotWorld(bn("orbicularis04." + s), AX, -bl * 0.12); });
+      if (speakT > 0) { speakT -= dt; speakAmp = Math.max(0, Math.sin(tAll * 17) * 0.5 + Math.sin(tAll * 11.3) * 0.5) * 0.16; } else speakAmp *= 0.8;
+      if (speakAmp > 0.002) boneRotWorld(bn("jaw"), AX, speakAmp);
+      m.root.updateMatrixWorld(true);
+      const hb = bn("head"); if (hb) { hb.getWorldPosition(tmpV); m.headVel.subVectors(tmpV, m.prevHead).divideScalar(Math.max(dt, 1e-3)); m.prevHead.copy(tmpV); }
+      const breeze = 0.5 * Math.sin(t * 0.7) + 0.3 * Math.sin(t * 1.9 + 1.3) + 0.2 * Math.sin(t * 3.7);
+      const fxs = -Math.max(-3, Math.min(3, m.headVel.x)) * 1.2 - yawVel * 0.8 + breeze * 0.25, fzs = -Math.max(-3, Math.min(3, m.headVel.z)) * 1.2 + breeze * 0.12;
+      m.swayV.x += (fxs - 30 * m.sway.x - 5 * m.swayV.x) * dt; m.swayV.y += (fzs - 30 * m.sway.y - 5 * m.swayV.y) * dt;
+      m.sway.x += m.swayV.x * dt * 8; m.sway.y += m.swayV.y * dt * 8; m.sway.clampScalar(-0.6, 0.6);
+      m.hairList.forEach((h) => h.userData.sway.value.copy(m.sway));
+    }
+    // camera framing (the character is centred in the free area between the UI drawers)
+    let ty = 1.0, dist = 4.4, hy = 1.65;
+    if (cur) { const hb = bone(cur, "head"); if (hb) { hb.getWorldPosition(tmpV); hy = tmpV.y + 0.1; } else if (cur.headY) hy = cur.headY + 0.1; }
+    const freeH = Math.max(0.25, 1 - (inset.t + inset.b) / Math.max(1, H)), freeW = Math.max(0.25, 1 - (inset.l + inset.r) / Math.max(1, W)), asp = camera.aspect;
+    const tf = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+    // fit the figure (height span, width span) inside the free rectangle between the panels
+    const fit = (hSpan, wSpan) => Math.max((hSpan / 2) / (tf * freeH), (wSpan / 2) / (tf * asp * freeW));
+    if (frameMode === "face") { ty = hy - 0.04; dist = fit(0.42, 0.42); }
+    else { ty = hy * 0.5 + 0.02; dist = fit(hy * 1.14, Math.max(1.0, hy * 0.62)); }
+    dist /= zoom;
+    const e = 1 - Math.pow(0.03, dt);
+    camTgt.y += (ty - camTgt.y) * e; camPos.z += (dist - camPos.z) * e; camPos.y += ((ty + (frameMode === "face" ? 0.03 : 0.2)) - camPos.y) * e;
+    camera.position.set(0, camPos.y, camPos.z); camera.lookAt(0, camTgt.y - (frameMode === "face" ? 0 : 0.05), 0);
+    const ox = (inset.l - inset.r) / 2, oy = (inset.t - inset.b) / 2;
+    if (W > 1) camera.setViewOffset(W, H, -ox, -oy, W, H);
+    if (fx.bokeh) { fx.bokeh.uniforms.focus.value = camPos.z; fx.bokeh.uniforms.aperture.value = frameMode === "face" ? 0.0045 : 0.0016; fx.bokeh.uniforms.maxblur.value = 0.012; }
+  }
+  let W = 1, H = 1;
+  // ---------- thumbnails rendered from the live character (hair, beard, face, horns pickers)
+  const thumbRT = new THREE.WebGLRenderTarget(192, 192, { samples: 4, type: THREE.UnsignedByteType }); const thumbCam = new THREE.PerspectiveCamera(24, 1, 0.05, 50);
+  const thumbBuf = new Uint8Array(192 * 192 * 4), thumbCan = document.createElement("canvas"); thumbCan.width = thumbCan.height = 192;
+  function thumb(patch) { if (!cur || !look) return null; const saved = Object.assign({}, look); Object.assign(look, patch); applyLook();
+    const hb = bone(cur, "head"); const p = new THREE.Vector3(); if (hb) hb.getWorldPosition(p); else p.set(0, 1.6, 0);
+    const ry = root.rotation.y; root.rotation.y = 0.45; root.updateMatrixWorld(true); if (hb) hb.getWorldPosition(p);
+    const s = cur.race === "dragon" ? 1.5 : 1; thumbCam.position.set(p.x + 0.12 * s, p.y + 0.05, p.z + 0.62 * s); thumbCam.lookAt(p.x, p.y - 0.01, p.z);
+    const bg = scene.background, fogD = scene.fog.density; scene.fog.density = 0; scene.background = hex("#1b1f27");
+    renderer.setRenderTarget(thumbRT); renderer.clear(); renderer.render(scene, thumbCam); renderer.readRenderTargetPixels(thumbRT, 0, 0, 192, 192, thumbBuf); renderer.setRenderTarget(null);
+    scene.background = bg; scene.fog.density = fogD; root.rotation.y = ry;
+    const g = thumbCan.getContext("2d"), id = g.createImageData(192, 192);
+    const ac = (x) => { x *= 1.1; const v = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14); return Math.pow(Math.max(0, Math.min(1, v)), 1 / 2.2) * 255; };
+    for (let y = 0; y < 192; y++) for (let x = 0; x < 192; x++) { const si = ((191 - y) * 192 + x) * 4, di = (y * 192 + x) * 4; id.data[di] = ac(thumbBuf[si] / 255); id.data[di + 1] = ac(thumbBuf[si + 1] / 255); id.data[di + 2] = ac(thumbBuf[si + 2] / 255); id.data[di + 3] = 255; }
+    g.putImageData(id, 0, 0); Object.keys(look).forEach((k) => delete look[k]); Object.assign(look, saved); applyLook(); return thumbCan.toDataURL("image/jpeg", 0.85); }
+  applyTime();
+  return {
+    scene, camera,
+    resize(w, h) { W = w; H = h; camera.aspect = w / h; camera.updateProjectionMatrix(); fx.resize(w, h); if (fx.ao) fx.ao.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()); },
+    update, render() { const e0 = renderer.toneMappingExposure; renderer.toneMappingExposure = expo; fx.c.render(); renderer.toneMappingExposure = e0; },
+    setLook(L) { look = Object.assign({}, L); return show(L.race, L.sex || "m").then(applyLook); },
+    frame(m) { frameMode = m; }, setInset(i) { inset = Object.assign({ l: 0, r: 0, t: 0, b: 0 }, i); },
+    setTime(m) { timeMode = m === "night" ? "night" : "day"; applyTime(); }, time() { return timeMode; },
+    drag(dx) { yawVel = dx * 6; lastInteract = clock.elapsedTime; }, dragStart() { dragging = true; }, dragEnd() { dragging = false; lastInteract = clock.elapsedTime; },
+    zoomBy(f) { zoom = Math.max(0.7, Math.min(2.2, zoom * f)); lastInteract = clock.elapsedTime; }, setYaw(y) { yaw = y; yawVel = 0; lastInteract = clock.elapsedTime + 1e6; }, freeYaw() { lastInteract = clock.elapsedTime; },
+    ready() { return !!cur; }, preload(r, sx) { return load(r, sx); }, thumb,
+    options() { return cur ? { hairs: cur.hairKeys.slice(), beards: Object.keys(cur.beards), horns: Object.keys(cur.horns).sort() } : null; },
+    speak(sec) { speakT = sec; },
+    lights() { let n = 0; scene.traverse((o) => { if (o.isLight && o.visible && o.intensity > 0) n++; }); return n; },
+    debug() { const b = new THREE.Box3().setFromObject(root); return { key: cur && cur.key, cam: camera.position.toArray().map((v) => +v.toFixed(2)), frameMode, zoom, time: timeMode, box: [b.min.toArray().map((v) => +v.toFixed(2)), b.max.toArray().map((v) => +v.toFixed(2))] }; },
+  };
+}
