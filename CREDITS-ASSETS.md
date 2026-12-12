@@ -16,3 +16,11 @@ tex3/smoke-atlas.png, tex3/fort_wall displacement, the procedural cloud, water a
 ## Code and fonts
 three.js r170 (MIT), including KTX2Loader, the Basis transcoder (Apache-2.0) and meshoptimizer decoder (MIT).
 Cinzel and Atkinson Hyperlegible (SIL Open Font License 1.1).
+
+## Main menu scene (branch b3-menu)
+All CC0 from Poly Haven (polyhaven.com, CC0 1.0, commercial use and editing allowed):
+- Textures: cliff_side, dry_ground_rocks, medieval_blocks_05 (shipped as KTX2 in tex3/); rock_wall_10, red_slate_roof_tiles_01 (source only).
+- Models: namaqualand_boulder_02, boulder_01, rock_face_01, grass_medium_02, dry_branches_medium_01, shrub_04 (in models/menu5.glb). Source only, used by the unfinished Cycles layer pipeline: coastal_cliff_02, coastal_cliff_04, namaqualand_cliff_02, namaqualand_stones_01, modular_fort_01, fir_tree_01.
+- HDRI: qwantani_sunset_puresky (already credited).
+Generated (source only, not shipped yet): keep, house_a, house_b, house_c were made with TRELLIS.2 (microsoft/TRELLIS.2 Space, MIT) from AI-generated input images in assets-src/trellis/.
+Castle, houses, aqueduct, terrain in menu5.glb: procedural, built by tools/blender/build_menu5.py.
