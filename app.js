@@ -1,0 +1,186 @@
+(function(){
+"use strict";
+var D=window.DATA,E=window.Engine,Art=window.Art;
+var RACES=["human","dwarf","tiefling","elf","dragon","orc"];
+var RNAME={human:"Humans",dwarf:"Dwarfs",tiefling:"Tieflings",elf:"Elves",dragon:"Dragons",orc:"Orcs"};
+var RSING={human:"Human",dwarf:"Dwarf",tiefling:"Tiefling",elf:"Elf",dragon:"Dragon",orc:"Orc"};
+var $=function(s){return document.querySelector(s);};
+var app=$("#app"),modal=$("#modal");
+var SK="iicdiw.save",DK="iicdiw.deck";
+var STEPS=["Kingdoms","Start realm","Race","Class","Questions","Stats","Appearance","Begin"];
+var st={screen:"menu",seed:0,count:0,kingdoms:[],realm:null,race:null,cls:null,deck:[],ans:[],qi:0,perm:[],look:null,name:"",sex:"m",fromContinue:false};
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function lsGet(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+function rnd(n){return Math.floor(Math.random()*n);}
+function shuffle(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=rnd(i+1),t=a[i];a[i]=a[j];a[j]=t;}return a;}
+function mul32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+/* ---- creation question deck (creation-questions-stats.md section 7) ---- */
+function drawEight(){
+ var all=[];for(var i=0;i<40;i++)all.push(i);
+ var d=lsGet(DK);if(!d||!d.order||d.order.length!==40||typeof d.pos!=="number"){d={order:shuffle(all),pos:0};}
+ var take,left=d.order.length-d.pos;
+ if(left>=8){take=d.order.slice(d.pos,d.pos+8);d.pos+=8;if(d.pos>=d.order.length){d={order:shuffle(all),pos:0};}}
+ else{var lo=d.order.slice(d.pos),fresh=shuffle(all.filter(function(x){return lo.indexOf(x)<0;})),k=lo.length;
+  take=lo.concat(fresh.slice(0,8-k));d={order:shuffle(fresh.slice(8-k).concat(lo)),pos:0};}
+ lsSet(DK,d);return take;}
+/* ---- helpers ---- */
+function hasSave(){var s=lsGet(SK);return !!(s&&s.v===1&&s.name);}
+function kingdomOf(r){return st.kingdoms.indexOf(r)>=0;}
+function look(){return st.look;}
+function defaultLook(race){return {face:0,hair:0,skin:rnd(10),eyes:rnd(10),hcol:rnd(10)};}
+function nameFor(race){var P={human:[["Ed","Al","Hob","Wil","Mar","Tam","Ger","Bren"],["ric","wyn","na","mund","bert","la","ta","dis"]],dwarf:[["Dur","Bor","Thra","Gim","Kaz","Bro","Dor","Nal"],["in","gar","din","rik","li","mund","ha","grim"]],
+ tiefling:[["Ver","Mal","Sor","Ilu","Cas","Zeph","Nyx","Ame"],["thia","rael","ix","ael","iel","oth","essa","ine"]],elf:[["Ael","Sil","Ith","Lor","Nae","Fae","Ere","Thal"],["anor","ithil","wen","orel","ariel","dil","eth","iel"]],
+ dragon:[["Sess","Vyr","Ghar","Ssi","Karr","Zhe","Orr","Thys"],["ith","ax","ssa","oth","ur","eka","ix","arn"]],orc:[["Gro","Ur","Mog","Zug","Krag","Rok","Bol","Gur"],["mash","tuk","gar","dak","ush","nak","zog","rok"]]}[race];
+ return P[0][rnd(8)]+P[1][rnd(8)];}
+function lookNames(){var A=D.A[st.race];return {face:A.faces,hair:A.hair};}
+function toast(t){var el=document.createElement("div");el.className="toast";el.textContent=t;document.body.appendChild(el);setTimeout(function(){el.remove();},2400);}
+function stats(){return E.finalStats(D.Q,st.deck.map(function(q,i){return {q:q,a:st.ans[i]};}),st.race,st.cls);}
+function stepHdr(n,title,back){
+ var p="";for(var i=0;i<8;i++)p+='<i class="'+(i<=n?"on":"")+'"></i>';
+ return '<div class="hdr">'+(back?'<button class="btn back" data-act="back" aria-label="Back">&#8592;</button>':'')+'<div class="ttl"><small>Step '+(n+1)+' of 8 · '+STEPS[n]+'</small><b>'+esc(title)+'</b></div></div><div class="prog">'+p+'</div>';}
+function bar(html){return '<div class="bar">'+html+'</div>';}
+/* ---- screens ---- */
+var R={};
+R.menu=function(){
+ var sv=hasSave();
+ var skyline='<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="mg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4B525C"/><stop offset="1" stop-color="#272B31"/></linearGradient></defs><path d="M0 300V190L40 150L70 175L120 110L160 160L210 90L260 150L300 120L350 170L400 140V300Z" fill="url(#mg)"/><path d="M0 300V230L50 200L100 225L160 185L220 225L280 195L340 230L400 205V300Z" fill="#1C2129"/><circle cx="300" cy="70" r="26" fill="#E3D9C4" opacity=".16"/><path d="M180 300V215L190 205V190L196 186V205L206 215V300Z M214 300V230L222 222V212L226 210V222L234 230V300Z" fill="#0D0F12"/></svg>';
+ return '<div class="scr menu"><div class="hero">'+skyline+'</div><div class="titleblock"><h1>If I Could Die<span>I Would</span></h1><div class="rule"></div></div>'
+ +'<div class="btns"><button class="btn pri" data-act="new">New Game</button><button class="btn '+(sv?"":"dis")+'" data-act="cont" '+(sv?"":'disabled aria-disabled="true"')+'>Continue</button>'
+ +'<div class="row"><button class="btn" data-act="settings">Settings</button><button class="btn" id="updbtn" data-act="update">Update</button></div></div>'
+ +'<div class="foot"><span id="updst" role="status"></span>Designed and created by SlimeTrail Productions<br>Build 1 · works offline</div></div>';};
+R.settings=function(){return '<div class="scr">'+'<div class="hdr"><button class="btn back" data-act="menu" aria-label="Back">&#8592;</button><div class="ttl"><small>Menu</small><b>Settings</b></div></div><div class="body"><div class="detail"><h4>Settings</h4><p>Settings are a stub in this build. Sound, text size and controls arrive in a later build.</p><div class="note">PLACEHOLDER: no settings yet.</div></div><div class="credit">Designed and created by SlimeTrail Productions</div></div></div>';};
+R.count=function(){
+ return '<div class="scr">'+stepHdr(0,"How many kingdoms?",true)+'<div class="body"><p class="lede">Pick how many kingdoms share the world. The count is locked once you continue.</p><div class="cnt">'
+ +[3,4].map(function(n){return '<button class="card'+(st.count===n?" sel":"")+'" data-act="count" data-v="'+n+'"><b>'+n+'</b><div><em>'+n+' kingdoms</em><span>'+(n===3?"Fewer realms, wider borders.":"More realms, tighter borders.")+'</span></div></button>';}).join("")
+ +'</div></div>'+bar('<button class="btn pri'+(st.count?"":" dis")+'" data-act="next" '+(st.count?"":"disabled")+'>Continue</button>')+'</div>';};
+function kcard(r,sel){var b=Art.BANNER[r],K=D.K[r];
+ return '<button class="card kcard'+(sel?" sel":"")+'" data-act="realm" data-v="'+r+'"><div class="ban" style="background:'+b.c+';color:'+b.t+(b.t==="#FFFFFF"?";text-shadow:0 1px 0 #1A1A1A,0 0 3px #1A1A1A":"")+'">'+Art.shield(r)+'<div><h3>Kingdom of the '+RNAME[r]+'</h3><small>Region type: '+esc(K.region)+'</small></div></div><div class="txt">'+esc(K.blurb)+'</div></button>';}
+R.realm=function(){
+ var ks=st.kingdoms;
+ return '<div class="scr">'+stepHdr(1,"Where do you start?",true)+'<div class="body"><p class="lede">'+st.count+' kingdoms hold this world. Any kingdom may be your starting realm. Their rulers are for you to find out in play.</p><div class="cnt" style="gap:12px">'
+ +ks.map(function(r){return kcard(r,st.realm===r);}).join("")+'</div><div class="note">PLACEHOLDER: kingdom names. Which races rule is rolled here with a simple seed; the real world roll comes with world generation.</div></div>'
+ +bar('<button class="btn pri'+(st.realm?"":" dis")+'" data-act="next" '+(st.realm?"":"disabled")+'>Choose realm</button>')+'</div>';};
+function modChips(r){var m=E.RACE_MOD[r],h="";E.STATS.forEach(function(s,i){if(m[i])h+='<span class="chip '+(m[i]>0?"up":"dn")+'">'+s+" "+(m[i]>0?"+":"&minus;")+Math.abs(m[i])+"</span>";});
+ return r==="human"?'<span class="chip">no changes</span>':r==="dragon"?'<span class="chip">profile pending</span>':h;}
+R.race=function(){
+ var sel=st.race,d="";
+ if(sel){var K=D.K[sel];d='<div class="detail"><h4>'+RNAME[sel]+'</h4><p>'+esc(K.blurb)+'</p><p style="color:var(--bone2);font-size:14px">'+(kingdomOf(sel)?"They rule a kingdom in this world.":"No kingdom in this world. They live mixed inside the ruling kingdoms.")+'</p>'
+  +(sel==="dragon"?'<div class="note">PLACEHOLDER: the Dragon stat profile is still open, so Dragons have no stat changes for now.</div>':"")+'</div>';}
+ return '<div class="scr">'+stepHdr(2,"Choose your race",true)+'<div class="body"><div class="grid2">'
+ +RACES.map(function(r){return '<button class="card rcard'+(sel===r?" sel":"")+'" data-act="race" data-v="'+r+'"><div class="top">'+Art.shield(r)+'</div><div class="nm">'+RNAME[r]+'</div><div class="kg">'+(kingdomOf(r)?"Kingdom: yes":"No kingdom")+'</div><div class="mods">'+modChips(r)+'</div></button>';}).join("")
+ +'</div>'+d+'</div>'+bar('<button class="btn pri'+(sel?"":" dis")+'" data-act="next" '+(sel?"":"disabled")+'>Continue</button>')+'</div>';};
+R.cls=function(){
+ var groups=["Warrior","Rogue","Archer","Mage"],h="";
+ groups.forEach(function(g){var cs=E.CLASSES.filter(function(c){return c[0]===g;});
+  if(g==="Mage"&&st.race==="dwarf"){h+='<div class="grp"><h4>Mage</h4><div class="detail" style="margin:0"><p style="margin:0">Dwarfs have no magic, so no Mage class is open to them.</p></div></div>';return;}
+  h+='<div class="grp"><h4>'+g+'</h4><div class="cls">'+cs.map(function(c){return '<button class="card'+(st.cls===c[1]?" sel":"")+'" data-act="cls" data-v="'+c[1]+'"><b>'+c[1]+'</b><span class="chip up">+1 '+c[2]+'</span></button>';}).join("")+'</div></div>';});
+ return '<div class="scr">'+stepHdr(3,"Choose your class",true)+'<div class="body"><p class="lede">Your class adds one point to one stat.</p>'+h
+ +(st.race==="dragon"?'<div class="note">PLACEHOLDER: whether a Dragon can be a Mage is still open. Mage classes are shown for Dragons for now.</div>':"")+'</div>'
+ +bar('<button class="btn pri'+(st.cls?"":" dis")+'" data-act="next" '+(st.cls?"":"disabled")+'>Continue</button>')+'</div>';};
+R.quiz=function(){
+ var i=st.qi,q=D.Q[st.deck[i]],perm=st.perm[i],cur=st.ans[i];
+ var L=["A","B","C","D"];
+ return '<div class="scr">'+stepHdr(4,"Question "+(i+1)+" of 8",true)+'<div class="body"><div class="qwrap"><div class="stem"><small>Who are you?</small>'+esc(q.s)+'</div><div class="opts">'
+ +perm.map(function(ai,k){return '<button class="opt'+(cur===ai?" sel":"")+'" data-act="ans" data-v="'+ai+'"><i>'+L[k]+'</i><span>'+esc(q.a[ai].t)+'</span></button>';}).join("")
+ +'</div></div></div>'+bar('<div style="flex:1;text-align:center;color:var(--bone2);font-size:14px;align-self:center">'+(cur===undefined||cur===null?"Pick one answer":"Tap another answer to change it")+'</div>')+'</div>';};
+R.stats=function(){
+ var S=stats(),tot=0,h="";
+ S.forEach(function(s){tot+=s.total;h+='<div class="stat"><div class="nm"><b>'+s.stat+'</b><small>'+E.STAT_NAMES[s.stat]+'</small></div><div class="track"><div class="fill'+(s.cls?" cls":"")+'" data-w="'+(s.total/16*100)+'"></div><span class="tick" style="left:'+(9/16*100)+'%"></span></div><div class="val">'+s.total+'</div>'
+  +'<div class="why">from your answers '+s.fromAnswers+(s.race?' · race '+(s.race>0?"+":"&minus;")+Math.abs(s.race):"")+(s.cls?" · class +1":"")+'</div></div>';});
+ return '<div class="scr">'+stepHdr(5,"Your starting stats",true)+'<div class="body"><p class="lede">Your eight answers, your race and your class set these seven stats. The mark on each bar is the average of 9.</p>'+h
+ +'<div class="total"><span>All seven stats together</span><b>'+tot+'</b></div>'+(st.race==="dragon"?'<div class="note">PLACEHOLDER: the Dragon race adds no stat changes until its profile is decided.</div>':"")+'</div>'
+ +bar('<button class="btn pri" data-act="next">Continue</button>')+'</div>';};
+function swatches(field,arr,cur,label){return '<div class="fld"><div class="lbl"><span>'+label+'</span><b>'+esc(arr[cur][0])+'</b></div><div class="sws">'+arr.map(function(c,i){return '<button class="sw'+(i===cur?" sel":"")+'" data-act="pick" data-f="'+field+'" data-v="'+i+'" aria-label="'+esc(c[0])+'"><span style="background:'+c[1]+'"></span></button>';}).join("")+'</div></div>';}
+function stepper(field,arr,cur,label){return '<div class="fld"><div class="lbl"><span>'+label+'</span></div><div class="step"><button class="btn" data-act="stepf" data-f="'+field+'" data-d="-1" aria-label="Previous '+label+'">&#8249;</button><div class="mid"><b>'+esc(arr[cur])+'</b><small>'+(cur+1)+' / '+arr.length+'</small></div><button class="btn" data-act="stepf" data-f="'+field+'" data-d="1" aria-label="Next '+label+'">&#8250;</button></div></div>';}
+function stageBg(){var b=Art.BANNER[st.realm]?Art.BANNER[st.realm].c:"#4B525C";return "background:radial-gradient(75% 80% at 50% 42%,"+b+"99 0,#14171B 100%)";}
+function avatarHtml(){var A=D.A[st.race],l=st.look,b=Art.BANNER[st.realm]?Art.BANNER[st.realm].c:"#4B525C";
+ return Art.avatar(st.race,st.sex,l.face,l.hair,A.skin[l.skin][1],A.eyes[l.eyes][1],A.hcol[l.hcol][1],b);}
+R.look=function(){
+ var A=D.A[st.race],l=st.look,dr=st.race==="dragon";
+ return '<div class="scr">'+stepHdr(6,"Your appearance",true)+'<div class="stage" id="stage" style="'+stageBg()+'">'+avatarHtml()+'<div class="tag">'+RSING[st.race]+" · "+(st.sex==="m"?"Male":"Female")+'</div></div><div class="body">'
+ +'<div class="seg" role="group" aria-label="Sex"><button class="btn'+(st.sex==="m"?" on":"")+'" data-act="sex" data-v="m">Male</button><button class="btn'+(st.sex==="f"?" on":"")+'" data-act="sex" data-v="f">Female</button></div>'
+ +stepper("face",A.faces,l.face,"Face shape")+stepper("hair",A.hair,l.hair,dr?"Crest and scales":"Hairstyle")
+ +swatches("skin",A.skin,l.skin,dr?"Belly and soft skin":"Skin tone")+swatches("eyes",A.eyes,l.eyes,"Eye color")+swatches("hcol",A.hcol,l.hcol,dr?"Scale color":"Hair color")
+ +'<div class="fld"><div class="lbl"><span>Name</span></div><div class="name"><input id="nm" maxlength="20" value="'+esc(st.name)+'" autocomplete="off" aria-label="Character name"><button class="btn sm" data-act="rename">Suggest</button></div><div class="note">PLACEHOLDER: names come from a simple syllable list until the naming rules exist.</div></div>'
+ +'</div>'+bar('<button class="btn sm" data-act="rand">Randomize</button><button class="btn pri" data-act="next">Continue</button>')+'</div>';};
+function summaryCard(){var S=stats(),A=D.A[st.race];
+ return '<div class="sum"><div class="pic" style="'+stageBg()+'">'+avatarHtml()+'</div><div class="inf"><h2>'+esc(st.name||"Nameless")+'</h2><div class="sub">'+(st.sex==="m"?"Male ":"Female ")+RSING[st.race]+" "+st.cls+' · Starts in the Kingdom of the '+RNAME[st.realm]+'</div><div class="mini">'
+ +S.map(function(s){return '<div><b>'+s.total+'</b><small>'+s.stat+'</small></div>';}).join("")+'</div></div></div>';}
+R.begin=function(){
+ return '<div class="scr">'+stepHdr(7,"Ready to begin",!st.fromContinue)+(st.fromContinue?"":"")+'<div class="body">'+summaryCard()
+ +'<div class="stop"><b>This is where this build ends</b>Play comes next. Your character is saved.</div><div class="credit">Designed and created by SlimeTrail Productions</div></div>'
+ +bar((st.fromContinue?'<button class="btn" data-act="menu">Menu</button>':'')+'<button class="btn pri" data-act="begin">Begin</button>')+'</div>';};
+/* ---- flow ---- */
+var ORDER=["count","realm","race","cls","quiz","stats","look","begin"];
+function show(name){st.screen=name;app.innerHTML=R[name]();var b=app.querySelector(".body");if(b)b.scrollTop=0;
+ app.querySelectorAll(".fill").forEach(function(f){requestAnimationFrame(function(){requestAnimationFrame(function(){f.style.width=f.dataset.w+"%";});});});
+ var h=location.hash;}
+function next(){var i=ORDER.indexOf(st.screen);
+ if(st.screen==="cls"&&!st.deck.length){st.deck=drawEight();st.ans=[];st.qi=0;st.perm=st.deck.map(function(){return shuffle([0,1,2,3]);});show("quiz");return;}
+ if(st.screen==="cls"){st.qi=0;st.perm=st.perm.map(function(){return shuffle([0,1,2,3]);});show("quiz");return;}
+ if(st.screen==="race"&&(!st.cls||!E.legal(st.race,st.cls)))st.cls=null;
+ if(st.screen==="race"&&(!st.look||st.look.race!==st.race)){st.look=defaultLook(st.race);st.look.race=st.race;st.name=nameFor(st.race);}
+ show(ORDER[i+1]);}
+function back(){var s=st.screen;
+ if(s==="count"){show("menu");return;}
+ if(s==="quiz"){if(st.qi>0){st.qi--;show("quiz");}else show("cls");return;}
+ if(s==="stats"){st.qi=7;show("quiz");return;}
+ show(ORDER[ORDER.indexOf(s)-1]);}
+function newGame(){st.seed=(Math.random()*4294967296)>>>0;st.count=0;st.kingdoms=[];st.realm=null;st.race=null;st.cls=null;st.deck=[];st.ans=[];st.look=null;st.name="";st.sex="m";st.fromContinue=false;show("count");}
+function rollWorld(){var r=mul32(st.seed),others=RACES.filter(function(x){return x!=="dwarf";}),pick=[];
+ while(pick.length<st.count-1){var k=Math.floor(r()*others.length);pick.push(others.splice(k,1)[0]);}
+ var order=["dwarf"].concat(pick);st.kingdoms=RACES.filter(function(x){return order.indexOf(x)>=0;});}
+function save(){var S=stats();lsSet(SK,{v:1,name:st.name,race:st.race,cls:st.cls,realm:st.realm,count:st.count,seed:st.seed,kingdoms:st.kingdoms,sex:st.sex,look:st.look,deck:st.deck,ans:st.ans,stats:S.map(function(s){return s.total;})});}
+function load(){var s=lsGet(SK);if(!s)return false;st.name=s.name;st.race=s.race;st.cls=s.cls;st.realm=s.realm;st.count=s.count;st.seed=s.seed;st.kingdoms=s.kingdoms;st.sex=s.sex;st.look=s.look;st.deck=s.deck;st.ans=s.ans;st.fromContinue=true;return true;}
+function dlg(title,text,btns){modal.hidden=false;modal.innerHTML='<div class="box" role="dialog" aria-modal="true"><h3>'+esc(title)+'</h3><p>'+esc(text)+'</p><div class="row">'+btns+'</div></div>';}
+function closeDlg(){modal.hidden=true;modal.innerHTML="";}
+/* ---- update (service worker) ---- */
+function setUpd(t){var e=$("#updst");if(e)e.textContent=t;}
+function checkUpdate(){
+ if(!("serviceWorker" in navigator)){setUpd("Updates need a browser with service workers.");return;}
+ setUpd("Checking for a new version…");
+ navigator.serviceWorker.getRegistration().then(function(reg){
+  if(!reg){setUpd("Offline mode is not installed yet. Reload once while online.");return;}
+  if(!navigator.onLine){setUpd("You are offline. Using the version on this phone.");return;}
+  var done=false;function apply(w){if(done)return;done=true;setUpd("New version found. Updating…");
+   var rl=false;navigator.serviceWorker.addEventListener("controllerchange",function(){if(rl)return;rl=true;location.reload();});w.postMessage("skipWaiting");}
+  function watch(w){if(w.state==="installed"){apply(w);}else w.addEventListener("statechange",function(){if(w.state==="installed")apply(w);});}
+  reg.addEventListener("updatefound",function(){if(reg.installing)watch(reg.installing);});
+  if(reg.waiting){apply(reg.waiting);return;}
+  reg.update().then(function(){setTimeout(function(){if(done)return;if(reg.waiting)apply(reg.waiting);else if(reg.installing)watch(reg.installing);else setUpd("You have the latest version (build 1).");},900);}).catch(function(){setUpd("Could not check. Try again when you are online.");});
+ });}
+/* ---- events ---- */
+document.addEventListener("click",function(e){
+ var t=e.target.closest("[data-act]");if(!t||t.disabled)return;var a=t.dataset.act,v=t.dataset.v;
+ if(a==="new"){if(hasSave())dlg("Start a new game?","This deletes your saved game.",'<button class="btn" data-act="closedlg">Cancel</button><button class="btn pri" data-act="confirmnew">Delete and start</button>');else newGame();}
+ else if(a==="confirmnew"){closeDlg();try{localStorage.removeItem(SK);}catch(x){}newGame();}
+ else if(a==="closedlg")closeDlg();
+ else if(a==="cont"){if(load())show("begin");}
+ else if(a==="settings")show("settings");
+ else if(a==="menu")show("menu");
+ else if(a==="update")checkUpdate();
+ else if(a==="back")back();
+ else if(a==="next"){if(st.screen==="count")rollWorld();next();}
+ else if(a==="count"){if(st.count!==+v){st.count=+v;st.realm=null;}show("count");}
+ else if(a==="realm"){st.realm=v;show("realm");}
+ else if(a==="race"){st.race=v;show("race");}
+ else if(a==="cls"){st.cls=v;show("cls");}
+ else if(a==="ans"){var i=st.qi;st.ans[i]=+v;show("quiz");setTimeout(function(){if(st.screen!=="quiz"||st.qi!==i)return;if(i<7){st.qi++;show("quiz");}else show("stats");},260);}
+ else if(a==="sex"){st.sex=v;show("look");}
+ else if(a==="stepf"){var f=t.dataset.f,n=D.A[st.race][f==="face"?"faces":"hair"].length;st.look[f]=(st.look[f]+ +t.dataset.d+n)%n;refreshLook();}
+ else if(a==="pick"){st.look[t.dataset.f]=+v;refreshLook();}
+ else if(a==="rename"){st.name=nameFor(st.race);var inp=$("#nm");if(inp)inp.value=st.name;}
+ else if(a==="rand"){var l=defaultLook(st.race);l.face=rnd(10);l.hair=rnd(10);l.race=st.race;st.look=l;st.sex=Math.random()<.5?"m":"f";refreshLook();}
+ else if(a==="begin"){if(st.screen==="begin"&&!st.fromContinue)save();dlg("Play comes next","Your character is saved. Gameplay is not in this build yet.",'<button class="btn pri" data-act="closedlg">OK</button>');}
+});
+function refreshLook(){var y=app.querySelector(".body").scrollTop;show("look");app.querySelector(".body").scrollTop=y;}
+document.addEventListener("input",function(e){if(e.target.id==="nm")st.name=e.target.value.slice(0,20);});
+/* ---- boot ---- */
+show("menu");
+if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}
+window.__app={st:st,show:show};
+// The shared intro waits for a tap by design (a tap unlocks phone audio). Here it starts by itself: the module is used unchanged and one click event starts it.
+setTimeout(function(){if(window.SlimeSplash&&window.SlimeSplash.state()==="wait")window.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));},150);
+
+})();
