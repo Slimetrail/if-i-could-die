@@ -144,3 +144,68 @@ input{font:inherit}
 :focus-visible{outline:3px solid #fff8;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .cnt .kcard{display:block;padding:0;min-height:0;gap:0}
+
+/* build 2: 3D layers */
+#slsplash .slsplash-tap{display:none!important}
+.gl3d{position:absolute;inset:0;display:block;touch-action:none}
+.menu .hero .gl3d{touch-action:auto}
+.menu .hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#0000 0,#0000 52%,#1C212999 72%,#1C2129ee 100%),linear-gradient(#1C212955 0,#0000 22%)}
+.menu h1{text-shadow:0 3px 0 #000a,0 0 30px #000c,0 0 8px #000a}
+.menu .btns .btn:not(.pri){background:#4B525Ccc;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.menu .foot{text-shadow:0 1px 2px #000}
+.stage{height:min(52vh,470px);min-height:300px;background:#101318}
+.stage .ld{position:absolute;inset:0;display:grid;place-items:center;color:var(--bone2);font-size:14px;letter-spacing:.14em;text-transform:uppercase;pointer-events:none}
+.stage .tag{z-index:2;text-shadow:0 1px 2px #000;pointer-events:none}
+.stage .zm{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:8px;z-index:2}
+.stage .zm .btn{width:48px;height:48px;min-height:48px;padding:0;font-size:24px;background:#353A41cc}
+.kstage{height:min(40vh,360px);min-height:260px}
+.sum .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%}
+.sum .pic{height:320px}
+
+
+/* build 2: fonts (text-fonts-placement.md 0a5cebc5; display font swapped to Cinzel per Jeremy) */
+@font-face{font-family:"Atkinson Hyperlegible";src:url(fonts/AtkinsonHyperlegible-Regular.ttf) format("truetype");font-weight:400;font-display:block}
+@font-face{font-family:"Atkinson Hyperlegible";src:url(fonts/AtkinsonHyperlegible-Bold.ttf) format("truetype");font-weight:700;font-display:block}
+@font-face{font-family:"Cinzel";src:url(fonts/Cinzel-VariableFont_wght.ttf) format("truetype");font-weight:400 900;font-display:block}
+:root{--read:"Atkinson Hyperlegible",Roboto,sans-serif;--disp:"Cinzel","Atkinson Hyperlegible",serif;--plate:rgba(26,26,26,.98);--ink:#F5F0E6}
+html,body{font-family:var(--read);font-synthesis:none;line-height:1.35}
+.menu h1,.hdr .ttl b,.rcard .nm,.kcard .ban h3,.sum h2,#modal h3,.hpanel h3,.menu .btn{font-family:var(--disp);letter-spacing:.02em}
+.menu h1{font-weight:700}
+.btn{font-family:var(--read);font-weight:700;letter-spacing:0}
+.menu .btn{font-family:var(--disp);font-weight:700}
+.hdr .ttl small,.lede,.detail p,.opt,.stem,.kcard .txt,.fld .lbl,.stat .why,.note{font-family:var(--read);letter-spacing:0}
+/* text plate over 3D: no shadows, flat plate */
+.menu .titleblock{background:var(--plate);padding:14px 12px 16px;width:auto;max-width:330px;margin-left:auto;margin-right:auto}
+.menu h1{text-shadow:none;color:var(--ink);font-size:36px;line-height:1.1}
+.menu h1 span{font-family:var(--disp);letter-spacing:.3em;color:#D8D0BE}
+.menu .foot{text-shadow:none;background:var(--plate);padding:8px 10px;color:#D8D0BE}
+.stage .tag{text-shadow:none;background:var(--plate);padding:4px 8px;color:var(--ink);letter-spacing:.08em}
+/* questions: stem plate, answers bottom-anchored, no letters */
+.qwrap{min-height:100%;display:flex;flex-direction:column}
+.stem{background:var(--plate);color:var(--ink);font-size:18px;line-height:24px;box-shadow:none;padding:16px}
+.stem small{font-family:var(--read);letter-spacing:.06em;font-size:14px}
+.opts{margin-top:auto;gap:16px}
+.opt{font-size:16px;line-height:21px;min-height:56px;padding:7px 16px;background:#333333;color:var(--ink);box-shadow:inset 2px 2px 0 #4a4a4a,inset -2px -2px 0 #1a1a1a,0 2px 0 #0008}
+.opt.sel{background:#4B525C}
+/* stats: full names */
+.stat{grid-template-columns:132px 1fr 40px}
+.stat .nm b{font-size:18px;letter-spacing:0;font-weight:400}
+.stat .nm small{font-size:14px;color:var(--mut)}
+.stat .val{font-family:var(--read);font-size:20px}
+/* kingdom cards: history cue + panel */
+.kcard .hist{display:flex;align-items:center;gap:6px;margin-top:6px;font:700 14px/20px var(--read);background:var(--plate);color:var(--ink);padding:2px 8px 2px 6px;width:max-content}
+.kcard .hist svg{width:16px;height:16px;flex:0 0 16px;filter:none}
+.kcard .ban .bopen{all:unset;display:flex;gap:12px;align-items:center;flex:1;min-height:72px;cursor:pointer}
+.hpanel{position:fixed;inset:0;z-index:60;display:flex;justify-content:center;padding:calc(8px + var(--sat)) 16px calc(16px + var(--sab));background:#0008}
+.hpanel[hidden]{display:none}
+.hpanel .plate{position:relative;width:100%;max-width:400px;background:var(--plate);color:var(--ink);display:flex;flex-direction:column;padding:16px}
+.hpanel .hh{display:flex;align-items:center;gap:12px;min-height:56px}
+.hpanel h3{flex:1;margin:0;font-size:22px;line-height:28px;font-weight:700}
+.hpanel .close{flex:0 0 auto;min-width:96px;min-height:56px;background:#333;color:var(--ink);font-size:16px}
+.hpanel .rg{font:400 14px/20px var(--read);color:#D8D0BE;margin:8px 0 0}
+.hpanel .win{position:relative;flex:1;min-height:0;overflow-y:auto;margin-top:16px;padding-right:14px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.hpanel .win p{margin:0 0 13px;font:400 18px/26px var(--read);text-align:left}
+.hpanel .more{position:absolute;right:6px;bottom:18px;width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-top:12px solid var(--ink);pointer-events:none}
+.hpanel .more[hidden]{display:none}
+.hpanel .win::-webkit-scrollbar{width:6px}.hpanel .win::-webkit-scrollbar-track{background:#111}.hpanel .win::-webkit-scrollbar-thumb{background:#E3D9C4}
+

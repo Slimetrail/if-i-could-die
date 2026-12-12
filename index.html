@@ -1,19 +1,41 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#353A41"><meta name="build" content="1">
+<meta name="theme-color" content="#353A41"><meta name="build" content="2">
 <title>If I Could Die I Would</title>
 <link rel="stylesheet" href="slimesplash/splash.css?v=1">
-<link rel="stylesheet" href="app.css?v=1">
+<link rel="stylesheet" href="app.css?v=2">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 </head><body>
-<script src="slimesplash/splash.js?v=1" data-base="slimesplash/" data-sound="1" data-keep-above="#updateBanner"></script>
+<script>
+/* Intro rules: the logo plays by itself (no tap) and goes straight to the menu. A reload inside the same app session
+   (for example the one the Update button triggers) skips the logo in about a frame, so it never costs a tap.
+   If the phone blocks autoplay audio, the logo shows silently and the sound starts on the first touch; that touch is
+   never consumed by this code. */
+(function(){
+ var again=false;try{again=sessionStorage.getItem("iicdiw.introSeen")==="1";sessionStorage.setItem("iicdiw.introSeen","1");}catch(e){}
+ window.__introSkipped=again;
+ var played=false;
+ function firstTouch(){if(played)return;var S=window.SlimeSplash,a=S&&S.audio&&S.audio();
+  if(a&&a.paused&&!again){try{a.currentTime=0;var p=a.play();if(p&&p.catch)p.catch(function(){});}catch(e){}}
+  played=true;["pointerdown","touchstart","keydown"].forEach(function(n){removeEventListener(n,firstTouch,true);});}
+ ["pointerdown","touchstart","keydown"].forEach(function(n){addEventListener(n,firstTouch,{capture:true,passive:true});});
+ window.__introAudio=function(){var a=window.SlimeSplash&&SlimeSplash.audio&&SlimeSplash.audio();if(a)a.addEventListener("playing",function(){played=true;},{once:true});};
+ document.write('<script src="slimesplash/splash.js?v=1" data-base="slimesplash/" data-sound="'+(again?"0":"1")+'"'+(again?' data-hold="1" data-fade="1"':'')+' data-keep-above="#updateBanner"><\/script>');
+})();
+</script>
+<script>
+(function(){var S=window.SlimeSplash;if(!S)return;window.__introAudio();
+ function start(){if(S.state()==="wait")dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));}
+ if(document.getElementById("slsplash"))start();else document.addEventListener("DOMContentLoaded",start);})();
+</script>
 <div id="app" aria-live="polite"></div>
 <div id="modal" hidden></div>
-<script src="data.js?v=1"></script>
-<script src="engine.js?v=1"></script>
-<script src="avatar.js?v=1"></script>
-<script src="app.js?v=1"></script>
+<script src="data.js?v=2"></script>
+<script src="engine.js?v=2"></script>
+<script src="avatar.js?v=2"></script>
+<script src="app.js?v=2"></script>
+<script type="module" src="scene3d.js?v=2"></script>
 </body></html>
-
