@@ -14,7 +14,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(6000)
     pg.screenshot(path='%s/%s-race.png'%(out,pre),timeout=300000)
     if Wd<820: pg.click('.cc-tab.r'); pg.wait_for_timeout(600)
-    for nm,js in [('front','S3D.char.setYaw(0)'),('3q','S3D.char.setYaw(0.7)'),('face','S3D.char.frame("face");S3D.char.setYaw(0.35)')]:
+    for nm,js in [('front','S3D.char.setYaw(0)'),('3q','S3D.char.setYaw(0.7)'),('back','S3D.char.setYaw(3.14)'),('face','S3D.char.frame("face");S3D.char.setYaw(0.35)')]:
         pg.evaluate(js); pg.wait_for_timeout(5000); pg.screenshot(path='%s/%s-%s.png'%(out,pre,nm),timeout=300000)
     pg.evaluate('S3D.char.frame("body")'); pg.wait_for_timeout(3000)
     print('INFO',json.dumps(pg.evaluate('S3D.info()')),'lights',pg.evaluate('S3D.char.lights()'))
