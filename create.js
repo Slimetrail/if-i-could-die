@@ -6,6 +6,8 @@
 var D=window.DATA,E=window.Engine,Art=window.Art;
 var STEPS=[["race","Race"],["cls","Class"],["quiz","Questions"],["look","Appearance"],["stats","Stats"],["realm","Kingdom"]];
 var HAS={race:1,cls:1,quiz:1,look:1,stats:1,realm:1};
+var SHORT={quiz:"Quiz",look:"Looks",realm:"Realm"};   /* portrait step bar: short labels so none are cut off */
+var SPLIT={cls:1,quiz:1,stats:1,realm:1};   /* portrait: text-heavy steps put the panel on the left 60%, hero on the right 40% */
 var A=function(){return window.__app;};
 var st=function(){return A().st;};
 var app=document.getElementById("app");
@@ -61,7 +63,8 @@ function insets(){var S=S3();if(!S)return;var L=document.querySelector(".cc-left
  var TC=document.querySelector(".cc-tipcard"),t=Math.max(T?T.getBoundingClientRect().bottom:0,TC&&!wide()?TC.getBoundingClientRect().bottom:0),b=B?innerHeight-B.getBoundingClientRect().top:0,l=0,r=0;
  if(wide()){l=L&&!L.classList.contains("shut")?L.getBoundingClientRect().right:0;r=R&&!R.classList.contains("shut")?innerWidth-R.getBoundingClientRect().left:0;}
  else{/* portrait: choices sit in a bottom sheet, the appearance rail is a strip above it; the summary drawer overlays */
-  if(R&&!R.classList.contains("shut"))b=Math.max(b,innerHeight-R.getBoundingClientRect().top);
+  var CU=document.getElementById("ccui");if(CU&&CU.classList.contains("split")&&R)l=R.getBoundingClientRect().right;
+  else if(R&&!R.classList.contains("shut"))b=Math.max(b,innerHeight-R.getBoundingClientRect().top);
   if(L&&L.classList.contains("rail")&&!L.classList.contains("shut"))b=Math.max(b,innerHeight-L.getBoundingClientRect().top);}
  S.char.setInset({l:l,r:r,t:t,b:b+8});}
 /* ---------- thumbnails rendered from the live character */
@@ -128,7 +131,7 @@ function rightLook(){var s=st(),l=look(),Ar=D.A[s.race],dr=s.race==="dragon",c=u
    +'<div class="cc-seg"><button class="cc-btn sm'+(!l.runes?" on":"")+'" data-c="runes" data-v="0">Ink</button><button class="cc-btn sm'+(l.runes?" on":"")+'" data-c="runes" data-v="1">Glowing runes</button></div>';}
  else if(c==="voice"){h+=arrows("voice","Voice",VOICEN[l.voice][0],l.voice,4)+'<button class="cc-btn wide" data-c="hear">'+ic("voice")+'Hear this voice</button><p class="cc-note">Uses your phone\u2019s built-in voice.</p>';}
  return '<h3 class="cc-h">'+esc(title)+'</h3>'+h;}
-function leftLook(){var c=ui.cat;return '<div class="cc-cats" role="tablist">'+cats().map(function(x){return '<button role="tab" class="cc-cat'+(x[0]===c?" sel":"")+'" data-c="cat" data-v="'+x[0]+'" aria-selected="'+(x[0]===c)+'">'+ic(x[0]==="skin"?"skin":x[0])+'<span>'+x[1]+'</span></button>';}).join("")+'</div>';}
+function leftLook(){var c=ui.cat;return '<div class="cc-cats" role="tablist">'+cats().map(function(x){return '<button role="tab" class="cc-cat'+(x[0]===c?" sel":"")+'" data-c="cat" data-v="'+x[0]+'" aria-selected="'+(x[0]===c)+'">'+ic(x[0]==="skin"?"skin":x[0])+'<span class="lg">'+x[1]+'</span><span class="sh" aria-hidden="true">'+(SHORT[x[0]]||x[1])+'</span></button>';}).join("")+'</div>';}
 function rightStats(){var s=st(),S=A().stats(),tot=0,h="";
  S.forEach(function(x){tot+=x.total;h+='<div class="cc-stat"><div class="nm">'+ic(x.stat)+'<b>'+E.STAT_NAMES[x.stat]+'</b><em>'+x.total+'</em></div><div class="tr"><div class="fl" style="width:'+(x.total/16*100)+'%"></div><i style="left:'+(9/16*100)+'%"></i></div><small>Answers '+x.fromAnswers+(x.race?" \u00b7 race "+(x.race>0?"+":"\u2212")+Math.abs(x.race):"")+(x.cls?" \u00b7 class +1":"")+'</small></div>';});
  return '<h3 class="cc-h">Your starting stats</h3><label class="cc-name"><span>Name</span><input id="ccname" maxlength="20" value="'+esc(s.name||"")+'" autocomplete="off"><button class="cc-btn sm" data-c="rename">Suggest</button></label>'+h+'<div class="cc-tot"><span>All seven together</span><b>'+tot+'</b></div><p class="cc-note">The mark on each bar is the average of 9.</p>';}
@@ -145,12 +148,12 @@ function render(name){var s=st();closeTip();if(name==="race"&&!s.race){s.race="h
  var ws=wide(),lsh=ui.left==null?(!ws&&name!=="look"):ui.left,rsh=ui.right==null?false:ui.right;if(!ws&&name==="look")lsh=false;
  if(!ui.mounted||!document.getElementById("c3d")){app.innerHTML='<div class="cc" id="cc"><div class="cc-3d" id="c3d"><div class="cc-ld" id="cld">Loading character\u2026</div></div><div class="cc-ui" id="ccui"></div></div>';ui.mounted=true;mount3d();}
  var S=S3(),night=S&&S.char.time&&S.char.time()==="night";
- var CU=document.getElementById("ccui");CU.className="cc-ui"+(name==="look"?" is-look":"")+(rsh&&!ws?" pt-shut":"");CU.innerHTML='<header class="cc-top">'+stepBar(name)+'</header>'
+ var CU=document.getElementById("ccui");var split=!ws&&SPLIT[name];CU.className="cc-ui"+(split?" split":"")+(name==="look"?" is-look":"")+(rsh&&!ws?" pt-shut":"");CU.innerHTML='<header class="cc-top">'+stepBar(name)+'</header>'
  +'<aside class="cc-left glass'+(lsh?" shut":"")+(name==="look"?" rail":"")+'" aria-label="'+(name==="look"?"Appearance categories":"Character summary")+'">'+leftHtml+'</aside>'
  +(!ws?'<button class="cc-tab l'+(lsh?"":" open")+'" data-c="tl" aria-label="'+(lsh?"Show":"Hide")+' left panel">'+ic(lsh?(name==="look"?"face":"menu"):"close")+'</button>':"")
  +'<aside class="cc-right glass'+(rsh?" shut":"")+'" aria-label="Choices"><div class="cc-scroll">'+rightHtml+'</div></aside>'
- +(!ws?'<button class="cc-tab r'+(rsh?"":" open")+'" data-c="tr" aria-label="'+(rsh?"Show":"Hide")+' choices">'+ic(rsh?"up":"down")+'</button>':"")
- +(name==="race"&&s.race?'<aside class="cc-tipcard glass" aria-live="polite"><div class="th">'+'<span class="cc-sh">'+(Art&&Art.shield?Art.shield(s.race):"")+'</span><div><b>'+A().RNAME[s.race]+'</b><small>'+(s.sex==="m"?"Male":"Female")+' \u00b7 Race</small></div></div><p>'+esc(D.K[s.race].blurb)+'</p></aside>':"")
+ +(!ws&&!split?'<button class="cc-tab r'+(rsh?"":" open")+'" data-c="tr" aria-label="'+(rsh?"Show":"Hide")+' choices">'+ic(rsh?"up":"down")+'</button>':"")
+ +(name==="race"&&s.race&&ws?'<aside class="cc-tipcard glass" aria-live="polite"><div class="th">'+'<span class="cc-sh">'+(Art&&Art.shield?Art.shield(s.race):"")+'</span><div><b>'+A().RNAME[s.race]+'</b><small>'+(s.sex==="m"?"Male":"Female")+' \u00b7 Race</small></div></div><p>'+esc(D.K[s.race].blurb)+'</p></aside>':"")
  +'<button class="cc-dn glass" data-c="daynight" aria-label="Switch to '+(night?"day":"night")+'">'+ic(night?"sun":"moon")+'<span>'+(night?"Day":"Night")+'</span></button>'
  +'<footer class="cc-foot"><button class="cc-btn" data-c="back">Back</button><button class="cc-btn pri'+(ok?"":" dis")+'" data-c="ok"'+(ok?"":" disabled")+'>'+lbl+'</button>'+(name==="look"?'<button class="cc-btn" data-c="rand">Randomize</button>':'<span class="cc-sp"></span>')+'</footer>';
  refresh3d();requestAnimationFrame(insets);

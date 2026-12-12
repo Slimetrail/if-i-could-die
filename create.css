@@ -124,3 +124,18 @@
 .cc-tipcard .th{display:flex;align-items:center;gap:8px}.cc-tipcard b{display:block;font:700 16px "Cinzel",serif;color:#F2DFA8}.cc-tipcard small{font-size:12px;color:#D4CDBE}
 .cc-tipcard p{margin:6px 0 0;font-size:14px;line-height:1.35;color:#EDE7DA;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 @media (min-width:820px){.cc-tipcard{left:auto;right:360px;top:auto;bottom:100px;width:300px}}
+
+/* portrait split for text-heavy steps (quiz, class, stats, kingdom): panel left 60%, hero right 40%, no scrolling at 412x915 */
+@media (max-width:819px){
+.cc-ui.split .cc-right{left:4px;right:auto;width:60%;top:calc(66px + env(safe-area-inset-top));bottom:var(--fb);height:auto;transform:none}
+.cc-ui.split .cc-right .cc-scroll{padding:10px 9px}
+.cc-ui.split .cc-h{font-size:15px;margin:0 0 6px}
+.cc-ui.split .cc-desc.stem p{font-size:17px;line-height:1.4;margin:4px 0 0}
+.cc-ui.split .cc-desc.stem{margin-bottom:8px}
+.cc-ui.split .cc-opt{padding:11px 10px;font-size:16px;line-height:1.32;min-height:52px}
+.cc-ui.split .cc-dn{left:auto;right:8px;bottom:calc(var(--fb) + 8px)}
+}
+
+.cc-step .sh{display:none}
+@media (max-width:819px){.cc-step .lg{display:none}.cc-step .sh{display:inline}}
+@media (max-width:819px){.cc-ui.split .cc-tab.l{left:auto;right:8px}}

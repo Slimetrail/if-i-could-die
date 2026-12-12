@@ -125,7 +125,7 @@ export function makeCharStage(ctx) {
     expo = day ? 1.0 : 1.15;
   }
   let expo = 1.0;
-  const fx = makeComposer(scene, camera, { ao: true, bokeh: true, bloom: 0.22, bloomThreshold: 0.92, aoRadius: 0.16 });
+  const fx = makeComposer(scene, camera, { ao: true, bokeh: true, bloom: 0.22, bloomThreshold: 1.0, aoRadius: 0.16 });
   if (fx.bokeh) { fx.bokeh.enabled = true; }
   // ================================================================= character
   const root = new THREE.Group(); scene.add(root);
@@ -158,18 +158,18 @@ export function makeCharStage(ctx) {
       s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vRoot;").replace("#include <color_fragment>", "#include <color_fragment>\n diffuseColor.rgb *= mix(0.55, 1.18, smoothstep(0.0, 0.9, vRoot));"); };
     m.customProgramCacheKey = () => "hair2" + (outer ? "h" : "t") + cutoff; return m; }
   function eyeMat(src) {
-    const m = new THREE.MeshPhysicalMaterial({ map: src.map || null, alphaTest: 0.5, roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, ior: 1.376, specularIntensity: 1 });
+    const m = new THREE.MeshPhysicalMaterial({ map: src.map || null, alphaTest: 0.5, roughness: 0.2, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.14, ior: 1.376, specularIntensity: 1 });
     m.userData.iris = { value: new THREE.Color("#556070") };
     m.onBeforeCompile = (s) => { s.uniforms.uIris = m.userData.iris;
       s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uIris;").replace("#include <map_fragment>",
         "#include <map_fragment>\n{ float lum=dot(diffuseColor.rgb,vec3(0.33)); float sat=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b))-min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b)); float iris=smoothstep(0.62,0.42,lum)*smoothstep(0.03,0.12,sat+0.1*(1.0-lum)); float pupil=smoothstep(0.10,0.04,lum); diffuseColor.rgb=mix(diffuseColor.rgb, uIris*(0.35+1.5*lum), iris*(1.0-pupil)); diffuseColor.rgb=mix(diffuseColor.rgb, vec3(0.012), pupil); }"); };
     m.customProgramCacheKey = () => "eye"; return m; }
   function dragonEyeMat() {
-    const m = new THREE.MeshPhysicalMaterial({ roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0.25 });
+    const m = new THREE.MeshPhysicalMaterial({ roughness: 0.2, clearcoat: 0.6, clearcoatRoughness: 0.14, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0.25 });   // anti-flicker: no sub-pixel mirror highlights for bloom to catch
     m.userData.iris = { value: new THREE.Color("#d8a020") };
     m.onBeforeCompile = (s) => { s.uniforms.uIris = m.userData.iris; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vU;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvU=uv;");
       s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uIris; varying vec2 vU;").replace("#include <map_fragment>",
-        "{ vec2 q=vU-0.5; float r=length(q); float slit=smoothstep(0.035,0.02,abs(q.x)*(1.0+3.0*q.y*q.y))*step(r,0.42); float ring=0.6+0.4*sin(atan(q.y,q.x)*40.0)*0.3+0.5*r; diffuseColor.rgb=mix(uIris*ring, uIris*0.25, smoothstep(0.38,0.5,r)); diffuseColor.rgb=mix(diffuseColor.rgb, vec3(0.01), slit); }")
+        "{ vec2 q=vU-0.5; float r=length(q); float slit=smoothstep(0.035,0.02,abs(q.x)*(1.0+3.0*q.y*q.y))*step(r,0.42); float ring=0.72+0.5*r; diffuseColor.rgb=mix(uIris*ring, uIris*0.25, smoothstep(0.38,0.5,r)); diffuseColor.rgb=mix(diffuseColor.rgb, vec3(0.01), slit); }")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance*=diffuseColor.rgb;"); };
     m.customProgramCacheKey = () => "deye"; return m; }
   // in-house pore / micro-wrinkle detail normal map (procedural, tangent space), tiled finely over the skin UVs
@@ -186,10 +186,10 @@ export function makeCharStage(ctx) {
     "float wrapNL = saturate( ( dot( geometryNormal, directLight.direction ) + 0.45 ) / 1.45 ); vec3 irradiance = ( dotNL + uSSS * vec3( 0.95, 0.38, 0.22 ) * max( 0.0, wrapNL - dotNL ) ) * directLight.color;");
   function skinMat(race, src) {
     const dr = race === "dragon";
-    const m = new THREE.MeshPhysicalMaterial({ roughness: dr ? 0.62 : 0.52, metalness: 0, sheen: dr ? 0.3 : 0.5, sheenRoughness: 0.5, sheenColor: hex(dr ? "#9aa880" : "#ff8a6a"), clearcoat: dr ? 0.25 : 0.06, clearcoatRoughness: 0.45,
+    const m = new THREE.MeshPhysicalMaterial({ roughness: dr ? 0.62 : 0.52, metalness: 0, sheen: dr ? 0.3 : 0.5, sheenRoughness: 0.5, sheenColor: hex(dr ? "#9aa880" : "#ff8a6a"), clearcoat: dr ? 0.25 : 0.0, clearcoatRoughness: 0.45,
       map: dr ? SCALE.a : (src.map || null), normalMap: dr ? SCALE.n : PORES, roughnessMap: dr ? SCALE.r : null, emissive: new THREE.Color(0, 0, 0), emissiveIntensity: 1.6 });
-    if (dr) { m.normalScale.set(0.7, 0.7); m.clearcoat = 0.1; } else { m.normalScale.set(0.35, 0.35); }
-    m.userData.nrep = { value: dr ? 8.0 : 46.0 }; m.userData.sss = { value: dr ? 0.35 : 1.0 };
+    if (dr) { m.normalScale.set(0.7, 0.7); m.clearcoat = 0.1; } else { m.normalScale.set(0.2, 0.2); }
+    m.userData.nrep = { value: dr ? 8.0 : 24.0 }; m.userData.sss = { value: dr ? 0.35 : 1.0 };
     m.userData.over = { value: null }; m.userData.rep = { value: dr ? 8.0 : 1.0 }; m.userData.tint = { value: dr ? 1.0 : 0.82 };
     m.onBeforeCompile = (s) => { s.uniforms.uOver = m.userData.over; s.uniforms.uRep = m.userData.rep; s.uniforms.uTintK = m.userData.tint; s.uniforms.uNRep = m.userData.nrep; s.uniforms.uSSS = m.userData.sss;
       s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uOver; uniform float uRep; uniform float uTintK; uniform float uNRep; uniform float uSSS;").replace("#include <lights_physical_pars_fragment>", SSS_CHUNK)
@@ -252,7 +252,7 @@ export function makeCharStage(ctx) {
     // overlay canvas for scars / tattoos (skin UV space) and a rune glow canvas
     info.over = document.createElement("canvas"); info.over.width = info.over.height = 1024; info.overTex = new THREE.CanvasTexture(info.over); info.overTex.flipY = false; info.overTex.colorSpace = THREE.SRGBColorSpace;
     info.glow = document.createElement("canvas"); info.glow.width = info.glow.height = 1024; info.glowTex = new THREE.CanvasTexture(info.glow); info.glowTex.flipY = false; info.glowTex.colorSpace = THREE.SRGBColorSpace;
-    if (skin) { skin.userData.over.value = info.overTex; skin.emissiveMap = info.glowTex; skin.emissive.set("#ffffff"); }
+    if (skin) { skin.userData.over.value = info.overTex; skin.emissiveMap = info.glowTex; skin.emissive.set("#000000"); skin.needsUpdate = true; }   // glow gate: dark unless the player picked glowing runes (a skin compiled before the map was set glowed white all over)
     info.blinkT = 2 + Math.random() * 3; info.blink = 0; info.look = { yaw: 0, pitch: 0, ty: 0, tp: 0, t: 1.5 }; info.eye = { y: 0, p: 0 };
     info.sway = new THREE.Vector2(); info.swayV = new THREE.Vector2(); info.prevHead = new THREE.Vector3(); info.headVel = new THREE.Vector3();
     info.rest = {}; for (const k in info.bones) info.rest[k] = info.bones[k].quaternion.clone();
@@ -262,7 +262,7 @@ export function makeCharStage(ctx) {
   // ---------- drop-in hero GLBs (ready-made, sourced models: one fused, textured mesh; no skeleton needed).
   // A key listed here replaces the procedural MPFB build. Idle life (breathing, head look-at, cape drift) is done in the vertex shader
   // from per-vertex weights computed at load, so any upright, front-facing (+Z) GLB drops in. Sources/licences: CREDITS-ASSETS.md.
-  const HERO = { dragon_f: { url: "models/hero/dragon_f.glb", height: 1.95, neck: 0.835, idle: false }, human_f: { url: "models/hero/human_f.glb", height: 1.72, neck: 0.835, idle: false }, human_m: { url: "models/hero/human_m.glb", height: 1.88, neck: 0.835, idle: false }, orc_f: { url: "models/hero/orc_f.glb", height: 1.92, neck: 0.835, idle: false }, orc_m: { url: "models/hero/orc_m.glb", height: 2.02, neck: 0.835, idle: false } };   // Meshy warrior base (static until the crew's rig lands)
+  const HERO = { dragon_f: { url: "models/hero/dragon_f.glb", height: 1.95, neck: 0.835, idle: false }, dragon_m: { url: "models/hero/dragon_m.glb", height: 2.05, neck: 0.835, idle: false }, dwarf_f: { url: "models/hero/dwarf_f.glb", height: 1.32, neck: 0.835, idle: false }, dwarf_m: { url: "models/hero/dwarf_m.glb", height: 1.38, neck: 0.835, idle: false }, elf_f: { url: "models/hero/elf_f.glb", height: 1.80, neck: 0.835, idle: false }, elf_m: { url: "models/hero/elf_m.glb", height: 1.88, neck: 0.835, idle: false }, human_f: { url: "models/hero/human_f.glb", height: 1.72, neck: 0.835, idle: false }, human_m: { url: "models/hero/human_m.glb", height: 1.88, neck: 0.835, idle: false }, orc_f: { url: "models/hero/orc_f.glb", height: 1.92, neck: 0.835, idle: false }, orc_m: { url: "models/hero/orc_m.glb", height: 2.02, neck: 0.835, idle: false }, tiefling_f: { url: "models/hero/tiefling_f.glb", height: 1.76, neck: 0.835, idle: false }, tiefling_m: { url: "models/hero/tiefling_m.glb", height: 1.84, neck: 0.835, idle: false } };   // Meshy warrior base (static until the crew's rig lands)
   function setupHero(key, race, g, cfg) {
     const root = new THREE.Group(); const meshes = []; g.scene.updateMatrixWorld(true);
     g.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
@@ -286,7 +286,7 @@ export function makeCharStage(ctx) {
       geo.setAttribute("aHead", new THREE.BufferAttribute(aH, 1)); geo.setAttribute("aBreath", new THREE.BufferAttribute(aB, 1)); geo.setAttribute("aCape", new THREE.BufferAttribute(aC, 1));
       const src = o.material; const m = new THREE.MeshPhysicalMaterial({ map: src.map, normalMap: src.normalMap, roughnessMap: src.roughnessMap, metalnessMap: src.metalnessMap,
         roughness: src.roughness ?? 1, metalness: src.metalness ?? 1, emissiveMap: src.emissiveMap || null, emissive: src.emissive ? src.emissive.clone() : new THREE.Color(0), aoMap: src.aoMap || null,
-        envMapIntensity: 1.1, clearcoat: 0.05, clearcoatRoughness: 0.5, side: THREE.FrontSide });
+        emissiveIntensity: 0, envMapIntensity: 1.1, clearcoat: 0.05, clearcoatRoughness: 0.5, side: THREE.FrontSide });
       if (src.normalScale) m.normalScale.copy(src.normalScale);
       m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U);
         sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aHead; attribute float aBreath; attribute float aCape; uniform mat3 uHead; uniform vec3 uPivot; uniform float uBreath; uniform vec2 uCape; varying float vCls;")
@@ -344,7 +344,8 @@ export function makeCharStage(ctx) {
         if (uv.length < 2) return; ctx2.strokeStyle = col; ctx2.lineWidth = w; ctx2.lineCap = "round"; ctx2.lineJoin = "round"; ctx2.beginPath(); ctx2.moveTo(uv[0][0], uv[0][1]); for (const q of uv) ctx2.lineTo(q[0], q[1]); ctx2.stroke(); };
       const sc = SCARS[L.scar | 0]; if (sc) sc.forEach((pts) => { stroke(g, pts, 9, "rgba(120,60,60,0.55)"); stroke(g, pts, 4, "rgba(235,190,180,0.85)"); });
       const tt = TATS[L.tattoo | 0]; if (tt) { const rune = !!L.runes; tt.lines.forEach((pts) => { stroke(g, pts, tt.w, rune ? "rgba(40,30,30,0.35)" : "rgba(22,30,48,0.82)"); if (rune) stroke(gl, pts, tt.w, RUNECOL[m.race] || "#9fd0ff"); }); } }
-    m.overTex.needsUpdate = true; m.glowTex.needsUpdate = true; }
+    m.overTex.needsUpdate = true; m.glowTex.needsUpdate = true;
+    if (m.mats.skin) m.mats.skin.emissive.set(L.runes && TATS[L.tattoo | 0] ? "#ffffff" : "#000000"); }
   // ---------- apply a look to the current model
   const FACE_P = [{ cheek_high: 0.3 }, { jaw_wide: 1.4, brow_heavy: 1.2, nose_wide: 0.8, lips_full: -0.3, eye_big: -0.5 }, { face_narrow: 1.2, nose_long: 1.2, cheek_hollow: 1.0, eye_tilt: -0.6, chin_long: 0.6 }, { eye_big: 1.2, lips_full: 1.2, cheek_high: 0.9, face_narrow: 0.6, nose_long: -0.6 }, { age: 1.4, brow_heavy: 0.6, cheek_hollow: 0.8, nose_long: 0.7, jaw_wide: 0.4 }, { eye_tilt: 1.3, cheek_high: 1.2, face_narrow: 0.8, lips_full: 0.5 }, { jaw_wide: 0.8, chin_long: 1.3, nose_wide: 1.2, eye_big: -0.4 }, { nose_long: 1.4, brow_heavy: 1.0, cheek_hollow: 0.6, eye_tilt: -0.8, age: 0.6 }, { eye_big: 0.7, nose_wide: -0.6, lips_full: 0.8, jaw_wide: -0.6, chin_long: -0.4 }, { age: 0.9, jaw_wide: 1.2, brow_heavy: 1.4, nose_wide: 0.6, lips_full: -0.5 }];
   const FACE_AGE = [0, 0.2, 0.3, 0, 1, 0, 0.3, 0.6, 0, 0.8];
@@ -370,9 +371,13 @@ export function makeCharStage(ctx) {
   }
   const CLS = { Barbarian: ["#8a2a1c", "axe"], Knight: ["#2c4f8f", "axe"], Crook: ["#38363a", "hatchet"], Scout: ["#4e6b2e", "hatchet"], Military: ["#6b5a2a", "bow"], Hunter: ["#2f5a3a", "bow"],
     Nature: ["#3f8d3a", "staff"], Illusion: ["#7a3ab0", "staff"], Necromancer: ["#2a8b70", "staff"] };   // class gear hook: cloth tint + held prop (CC0 Poly Haven meshes; bow is built in code)
-  const PROP_URL = { axe: "models/props/wooden_axe_02.glb", hatchet: "models/props/hatchet.glb", staff: "models/props/dead_quiver_branch_01.glb" }, propCache = {};
+  const PROP_URL = { axe: "models/props/wooden_axe_02.glb", hatchet: "models/props/hatchet.glb" }, propCache = {};
   function loadProp(kind) {
     if (propCache[kind]) return propCache[kind];
+    if (kind === "staff") { const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: 0x4a3420, roughness: 0.7 }), iron = new THREE.MeshStandardMaterial({ color: 0x6d6a66, metalness: 0.9, roughness: 0.35 });
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.022, 1, 10), wood); shaft.position.y = 0.5; g.add(shaft);
+      for (const y of [0.93, 0.97]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.006, 6, 16), iron); r.rotation.x = Math.PI / 2; r.position.y = y; g.add(r); }
+      g.traverse((q) => { if (q.isMesh) q.castShadow = true; }); return (propCache[kind] = Promise.resolve({ obj: g, len: 1 })); }   // in-house straight staff (the Poly Haven branch was curved and read as debris)
     if (kind === "bow") { const pts = []; for (let i = 0; i <= 24; i++) { const a = (i / 24 - 0.5) * 2.2; pts.push(new THREE.Vector3(0, Math.sin(a) * 0.62, -Math.cos(a) * 0.2 + 0.2)); }
       const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: 0x5a3a1e, roughness: 0.55 });
       g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.014, 8), wood));
@@ -386,7 +391,9 @@ export function makeCharStage(ctx) {
   }
   function applyClass(m) {
     if (!m || !m.hero) return; const cls = look && look.cls, d = CLS[cls];
-    m.heroU.uClsK.value = d ? 0.85 : 0; if (d) m.heroU.uCls.value.set(d[0]).convertSRGBToLinear();
+    m.heroU.uClsK.value = d ? 0.85 : 0;
+    const glow = m.race === "tiefling" || (d && d[1] === "staff");   // glow gate: only tieflings and mage classes may show source emissive
+    m.root.traverse((o) => { if (o.isMesh && o.material && o.material.emissiveMap !== undefined && o !== m.gear) o.material.emissiveIntensity = glow ? 1 : 0; }); if (d) m.heroU.uCls.value.set(d[0]).convertSRGBToLinear();
     const kind = d ? d[1] : null; if (m.gearKey === kind) return; m.gearKey = kind;
     if (m.gear) { m.root.remove(m.gear); m.gear = null; } if (!kind) return;
     loadProp(kind).then((p) => { if (m.gearKey !== kind) return; const g = p.obj.clone(true), H = m.cfg.height;

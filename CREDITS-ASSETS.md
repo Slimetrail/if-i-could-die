@@ -34,11 +34,18 @@ Castle, houses, aqueduct, terrain in menu5.glb: procedural, built by tools/blend
 - Voice preview: the device's own speech synthesis (Web Speech API). No voice files are shipped and no voices are cloned. Security has not reviewed this.
 
 ## Class props (b4-chars)
-- models/props/wooden_axe_02.glb, hatchet.glb, dead_quiver_branch_01.glb: Poly Haven (polyhaven.com), CC0. Re-encoded KTX2 + meshopt.
-- Class bow: built in code in charstage.js (in-house).
+- models/props/wooden_axe_02.glb, hatchet.glb: Poly Haven (polyhaven.com), CC0. Re-encoded KTX2 + meshopt.
+- Class bow and mage staff: built in code in charstage.js (in-house).
 
 ## Meshy heroes (b4-chars)
 - models/hero/human_f.glb: generated on SlimeTrail's Meshy account via API, task 01a26ca2-6924-72ae-b1d4-86517d0f4a8b (meshy-7.5, remeshed ~100k tris), re-encoded KTX2 + meshopt. License: Meshy terms of service (not independently checked).
 - models/hero/orc_m.glb: generated on SlimeTrail's Meshy account via API, task 01a26ca2-c0d4-7017-aee6-78a271b96626 (meshy-7.5, remeshed ~100k tris), re-encoded KTX2 + meshopt. License: Meshy terms of service (not independently checked).
 - models/hero/orc_f.glb: generated on SlimeTrail's Meshy account via API, task 01a26ca2-d215-75bd-8b8f-9100560500f1 (meshy-7.5, remeshed ~100k tris), re-encoded KTX2 + meshopt. License: Meshy terms of service (not independently checked).
 - models/hero/dragon_f.glb: generated on SlimeTrail's Meshy account via API, task 01a26ca3-1748-71a0-9e2f-983e1a0aebad (meshy-7.5, remeshed ~100k tris), re-encoded KTX2 + meshopt. License: Meshy terms of service (not independently checked).
+- models/hero/dwarf_m.glb: generated on SlimeTrail's Meshy account via API, task 01a26ca2-7a0f-7403-ab62-f2d9b2c73687 (meshy-7.5, remeshed ~100k tris), re-encoded KTX2 + meshopt. License: Meshy terms of service (not independently checked).
+- models/hero/dwarf_f.glb: generated on SlimeTrail's Meshy account via API, task 01a26ca2-8aad-7585-8bd3-210f916331e7 (meshy-7.5, remeshed ~100k tris), re-encoded KTX2 + meshopt. License: Meshy terms of service (not independently checked).
+- models/hero/elf_m.glb: generated on SlimeTrail's Meshy account via API, task 01a26ca2-9c8f-75e5-8605-ebe69a50c960 (meshy-7.5, remeshed ~100k tris), re-encoded KTX2 + meshopt. License: Meshy terms of service (not independently checked).
+- models/hero/elf_f.glb: generated on SlimeTrail's Meshy account via API, task 01a26ca2-aef8-73a4-91f7-334c9d04a450 (meshy-7.5, remeshed ~100k tris), re-encoded KTX2 + meshopt. License: Meshy terms of service (not independently checked).
+- models/hero/tiefling_m.glb: generated on SlimeTrail's Meshy account via API, task 01a26ca2-e655-7117-931b-26bb4e410f7d (meshy-7.5, remeshed ~100k tris), re-encoded KTX2 + meshopt. License: Meshy terms of service (not independently checked).
+- models/hero/tiefling_f.glb: generated on SlimeTrail's Meshy account via API, task 01a26ca2-f737-7411-9f69-1d0a2f90776c (meshy-7.5, remeshed ~100k tris), re-encoded KTX2 + meshopt. License: Meshy terms of service (not independently checked).
+- models/hero/dragon_m.glb: generated on SlimeTrail's Meshy account via API, task 01a26ca3-06f6-7129-881b-d200e66b338c (meshy-7.5, remeshed ~100k tris), re-encoded KTX2 + meshopt. License: Meshy terms of service (not independently checked).
