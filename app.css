@@ -209,3 +209,38 @@ html,body{font-family:var(--read);font-synthesis:none;line-height:1.35}
 .hpanel .more[hidden]{display:none}
 .hpanel .win::-webkit-scrollbar{width:6px}.hpanel .win::-webkit-scrollbar-track{background:#111}.hpanel .win::-webkit-scrollbar-thumb{background:#E3D9C4}
 
+
+/* build 3 menu: title set on the sky (soft shadow + feathered dark halo, no box), compact buttons, gradient footer scrim */
+.menu .titleblock{background:none;padding:0;max-width:none;margin:7vh auto 0;position:relative}
+.menu .titleblock::before{content:"";position:absolute;left:50%;top:50%;width:132%;height:190%;transform:translate(-50%,-50%);pointer-events:none;
+ background:radial-gradient(closest-side,#0b0d12b8 0%,#0b0d1280 45%,#0b0d1200 100%);z-index:-1}
+.menu h1{color:#F5F0E6;font-size:38px;line-height:1.08;text-shadow:0 2px 3px #000d,0 0 18px #000b,0 0 40px #0008}
+.menu h1 span{color:#EDE3CF;text-shadow:0 1px 2px #000e,0 0 14px #000b}
+.menu .rule{border-color:#EDE3CF;opacity:.85;filter:drop-shadow(0 1px 2px #000c)}
+.menu .hero::after{background:linear-gradient(#0000 0,#0000 74%,#0b0d1270 84%,#0b0d12d0 100%)}
+.menu .btns{gap:10px}
+.menu .btn{min-height:50px;font-size:18px}
+.menu .row{gap:10px}
+.menu .row .btn{flex:1 1 0;min-height:48px;font-size:16px;padding-left:6px;padding-right:6px}
+.menu .foot{background:none;padding:6px 4px 0;margin-top:10px;color:#E8E0CF;font-size:12px;text-shadow:0 1px 2px #000e,0 0 8px #000a}
+
+/* build 3 menu, final: live scene fills the screen; one left column (max one third of the width) of translucent option cards */
+.menu{padding:0;align-items:stretch;justify-content:flex-start}
+.menu .hero::after{background:linear-gradient(90deg,#0b0d1259 0,#0b0d1226 30%,#0b0d1200 40%)}
+.menu .mcol{position:relative;width:33.3%;min-width:132px;height:100%;display:flex;flex-direction:column;padding:calc(18px + env(safe-area-inset-top,0px)) 0 calc(14px + var(--sab)) 10px;box-sizing:border-box}
+.menu .logo h1{font-family:var(--disp);font-size:17px;line-height:1.1;margin:0;color:#F5F0E6;font-weight:700;letter-spacing:.04em;text-shadow:0 1px 2px #000,0 0 10px #000c,0 0 22px #0009}
+.menu .logo h1 span{display:block;font-size:10px;letter-spacing:.32em;margin-top:4px;color:#EDE3CF;font-weight:600;text-transform:uppercase;text-shadow:0 1px 2px #000,0 0 8px #000c}
+.menu .mlist{margin-top:auto;display:flex;flex-direction:column;gap:7px}
+.menu .mcard{all:unset;box-sizing:border-box;display:block;width:100%;min-height:48px;padding:7px 8px 7px 11px;cursor:pointer;position:relative;
+ background:linear-gradient(90deg,#10131ab8,#10131a8c);border:1px solid #ffffff1f;border-radius:3px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.menu .mcard b{display:block;font-family:var(--disp);font-size:15px;line-height:1.15;color:#F5F0E6;font-weight:700;letter-spacing:.02em}
+.menu .mcard small{display:block;font-family:var(--read);font-size:11px;line-height:1.25;color:#E6DFD2;margin-top:2px}
+.menu .mcard.sel{background:linear-gradient(90deg,#2a2618d0,#1a1810a8);border-color:#d9b25a66}
+.menu .mcard.sel::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:#E0B85A;box-shadow:0 0 8px #E0B85A88}
+.menu .mcard:active{background:#2b2a22d8}
+.menu .mcard.mini{min-height:48px;padding-top:5px;padding-bottom:5px}
+.menu .mcard.mini b{font-size:13px}
+.menu .mdiv{height:1px;margin:4px 6px 2px 0;background:linear-gradient(90deg,#E0B85A88,#E0B85A00)}
+.menu .foot{margin-top:6px;padding:0;background:none;font-size:10px;line-height:1.3;color:#E6DFD2;text-align:left;text-shadow:0 1px 2px #000,0 0 6px #000c}
+.menu .foot #updst{display:block;min-height:0;color:#F5F0E6;margin-bottom:3px}
+.menu .titleblock,.menu .btns{display:none}

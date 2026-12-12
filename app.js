@@ -45,10 +45,16 @@ var R={};
 R.menu=function(){
  var sv=hasSave();
  var skyline='<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="mg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4B525C"/><stop offset="1" stop-color="#272B31"/></linearGradient></defs><path d="M0 300V190L40 150L70 175L120 110L160 160L210 90L260 150L300 120L350 170L400 140V300Z" fill="url(#mg)"/><path d="M0 300V230L50 200L100 225L160 185L220 225L280 195L340 230L400 205V300Z" fill="#1C2129"/><circle cx="300" cy="70" r="26" fill="#E3D9C4" opacity=".16"/><path d="M180 300V215L190 205V190L196 186V205L206 215V300Z M214 300V230L222 222V212L226 210V222L234 230V300Z" fill="#0D0F12"/></svg>';
- return '<div class="scr menu"><div class="hero" id="menu3d">'+(window.S3D?"":skyline)+'</div><div class="titleblock"><h1>If I Could Die<span>I Would</span></h1><div class="rule"></div></div>'
- +'<div class="btns"><button class="btn pri" data-act="new">New Game</button><button class="btn '+(sv?"":"dis")+'" data-act="cont" '+(sv?"":'disabled aria-disabled="true"')+'>Continue</button>'
- +'<div class="row"><button class="btn" data-act="settings">Settings</button><button class="btn" id="updbtn" data-act="update">Update</button></div></div>'
- +'<div class="foot"><span id="updst" role="status"></span>Designed and created by SlimeTrail Productions<br>Build 2 · works offline</div></div>';};
+ return '<div class="scr menu"><div class="hero" id="menu3d">'+(window.S3D?"":skyline)+'</div>'
+ +'<div class="mcol"><div class="logo"><h1>If I Could Die<span>I Would</span></h1></div>'
+ +'<div class="mlist">'+(sv?'<button class="mcard sel" data-act="cont"><b>Continue</b><small>Pick up your saved life</small></button>':'')
+ +'<button class="mcard'+(sv?'':' sel')+'" data-act="new"><b>New Game</b><small>Begin a new life</small></button>'
+ +'<div class="mdiv" role="separator"></div>'
+ +'<button class="mcard" data-act="settings"><b>Settings</b><small>Sound, text and controls</small></button>'
+ +'<button class="mcard" data-act="credits"><b>Credits</b><small>Who made this game</small></button>'
+ +'<button class="mcard mini" id="updbtn" data-act="update"><b>Update</b><small>Get the newest build</small></button>'
+ +'<div class="foot"><span id="updst" role="status"></span>SlimeTrail Productions · Build 3 · works offline</div></div></div></div>';};
+R.credits=function(){return '<div class="scr">'+'<div class="hdr"><button class="btn back" data-act="menu" aria-label="Back">&#8592;</button><div class="ttl"><small>Menu</small><b>Credits</b></div></div><div class="body"><div class="detail"><h4>Credits</h4><p>Designed and created by SlimeTrail Productions.</p><p>3D scans, textures and skies: Poly Haven (CC0). Human base meshes, skins, eyes and hair: MakeHuman / MPFB system assets (CC0). Rendering: three.js (MIT). Fonts: Atkinson Hyperlegible and Cinzel (SIL OFL).</p></div></div></div>';};
 R.settings=function(){return '<div class="scr">'+'<div class="hdr"><button class="btn back" data-act="menu" aria-label="Back">&#8592;</button><div class="ttl"><small>Menu</small><b>Settings</b></div></div><div class="body"><div class="detail"><h4>Settings</h4><p>Settings are a stub in this build. Sound, text size and controls arrive in a later build.</p><div class="note">PLACEHOLDER: no settings yet.</div></div><div class="credit">Designed and created by SlimeTrail Productions</div></div></div>';};
 R._oldcount=function(){
  return '<div class="scr">'+stepHdr(0,"How many kingdoms?",true)+'<div class="body"><p class="lede">Pick how many kingdoms share the world. The count is locked once you continue.</p><div class="cnt">'
@@ -167,7 +173,7 @@ function checkUpdate(){
   function watch(w){if(w.state==="installed"){apply(w);}else w.addEventListener("statechange",function(){if(w.state==="installed")apply(w);});}
   reg.addEventListener("updatefound",function(){if(reg.installing)watch(reg.installing);});
   if(reg.waiting){apply(reg.waiting);return;}
-  reg.update().then(function(){setTimeout(function(){if(done)return;if(reg.waiting)apply(reg.waiting);else if(reg.installing)watch(reg.installing);else setUpd("You have the latest version (build 2).");},900);}).catch(function(){setUpd("Could not check. Try again when you are online.");});
+  reg.update().then(function(){setTimeout(function(){if(done)return;if(reg.waiting)apply(reg.waiting);else if(reg.installing)watch(reg.installing);else setUpd("You have the latest version (build 3).");},900);}).catch(function(){setUpd("Could not check. Try again when you are online.");});
  });}
 /* ---- events ---- */
 document.addEventListener("click",function(e){
@@ -178,6 +184,7 @@ document.addEventListener("click",function(e){
  else if(a==="cont"){if(load()){st.portrait=null;show("begin");}}
  else if(a==="settings")show("settings");
  else if(a==="menu")show("menu");
+ else if(a==="credits")show("credits");
  else if(a==="update")checkUpdate();
  else if(a==="back")back();
  else if(a==="next"){if(st.screen==="look")grabPortrait();next();}
