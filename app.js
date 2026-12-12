@@ -28,7 +28,7 @@ function drawEight(){
 function hasSave(){var s=lsGet(SK);return !!(s&&s.v===1&&s.name);}
 function kingdomOf(r){return st.kingdoms.indexOf(r)>=0;}
 function look(){return st.look;}
-function defaultLook(race){return {face:0,hair:0,skin:rnd(10),eyes:rnd(10),hcol:rnd(10)};}
+function defaultLook(race){return {face:0,hair:0,skin:rnd(10),eyes:rnd(10),hcol:rnd(10),beard:race==="dwarf"?3:0,horns:0,scar:0,tattoo:0,runes:0,build:0.5,height:0.5,voice:0,adj:{jaw:0,nose:0,brow:0,cheek:0}};}
 function nameFor(race){var P={human:[["Ed","Al","Hob","Wil","Mar","Tam","Ger","Bren"],["ric","wyn","na","mund","bert","la","ta","dis"]],dwarf:[["Dur","Bor","Thra","Gim","Kaz","Bro","Dor","Nal"],["in","gar","din","rik","li","mund","ha","grim"]],
  tiefling:[["Ver","Mal","Sor","Ilu","Cas","Zeph","Nyx","Ame"],["thia","rael","ix","ael","iel","oth","essa","ine"]],elf:[["Ael","Sil","Ith","Lor","Nae","Fae","Ere","Thal"],["anor","ithil","wen","orel","ariel","dil","eth","iel"]],
  dragon:[["Sess","Vyr","Ghar","Ssi","Karr","Zhe","Orr","Thys"],["ith","ax","ssa","oth","ur","eka","ix","arn"]],orc:[["Gro","Ur","Mog","Zug","Krag","Rok","Bol","Gur"],["mash","tuk","gar","dak","ush","nak","zog","rok"]]}[race];
@@ -126,7 +126,7 @@ R.realm=function(){
  +bar('<button class="btn pri'+(sel?"":" dis")+'" data-act="next" '+(sel?"":"disabled")+'>Choose kingdom</button>')+'</div>';};
 /* ---- flow ---- */
 var ORDER=["race","cls","quiz","look","stats","realm","begin"];
-function show(name){st.screen=name;app.innerHTML=R[name]();var b=app.querySelector(".body");if(b)b.scrollTop=0;
+function show(name){if(window.Create&&Create.has(name)){st.screen=name;Create.render(name);return;}if(window.Create)Create.leave();st.screen=name;app.innerHTML=R[name]();var b=app.querySelector(".body");if(b)b.scrollTop=0;
  app.querySelectorAll(".fill").forEach(function(f){requestAnimationFrame(function(){requestAnimationFrame(function(){f.style.width=f.dataset.w+"%";});});});
 mount3d(name);}
 function lookParams(){var A=D.A[st.race],l=st.look;return {race:st.race,sex:st.sex,face:l.face,hair:l.hair,skinHex:A.skin[l.skin][1],eyesHex:A.eyes[l.eyes][1],hcolHex:A.hcol[l.hcol][1]};}
@@ -208,6 +208,6 @@ document.addEventListener("input",function(e){if(e.target.id==="nm")st.name=e.ta
 /* ---- boot ---- */
 show("menu");
 if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}
-window.__app={st:st,show:show};
+window.__app={st:st,show:show,next:next,back:back,drawEight:drawEight,defaultLook:defaultLook,nameFor:nameFor,stats:stats,rollWorld:rollWorld,save:save,openHist:openHist,shuffle:shuffle,grabPortrait:grabPortrait,RNAME:RNAME,RSING:RSING,RACES:RACES,kingdomOf:kingdomOf};
 
 })();
