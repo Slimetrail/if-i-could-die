@@ -312,8 +312,8 @@ export function makeCharStage(ctx) {
   }
   function load(race, sex) { const key = race + "_" + (sex || "m"); if (models[key]) return Promise.resolve(models[key]); if (loading[key]) return loading[key];
     const hc = HERO[key];
-    if (hc) return (loading[key] = new Promise((res, rej) => gltf.load(hc.url, (g) => { models[key] = setupHero(key, race, g, hc); res(models[key]); }, undefined, rej)));
-    return (loading[key] = new Promise((res, rej) => gltf.load("models/chars/" + key + ".glb", (g) => { models[key] = setupModel(key, race, g); res(models[key]); }, undefined, rej))); }
+    if (hc) return (loading[key] = new Promise((res, rej) => gltf.load(hc.url, (g) => { models[key] = setupHero(key, race, g, hc); res(models[key]); }, undefined, (e) => { window.__propErr = String(e); rej(e); })));
+    return (loading[key] = new Promise((res, rej) => gltf.load("models/chars/" + key + ".glb", (g) => { models[key] = setupModel(key, race, g); res(models[key]); }, undefined, (e) => { window.__propErr = String(e); rej(e); }))); }
   // ---------- face landmarks -> skin UV (for painting scars and tattoos onto the face)
   function landmarkUV(m) { if (m.lmk) return m.lmk; const sk = m.skinMeshes[0]; if (!sk) return null;
     const eL = bone(m, "eye.L"), eR = bone(m, "eye.R"); if (!eL || !eR) return null;
@@ -387,7 +387,7 @@ export function makeCharStage(ctx) {
     return (propCache[kind] = new Promise((res, rej) => gltf.load(PROP_URL[kind], (gl) => { const o = gl.scene; o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3());
       if (sz.x >= sz.y && sz.x >= sz.z) o.rotation.z = Math.PI / 2; else if (sz.z >= sz.y && sz.z >= sz.x) o.rotation.x = Math.PI / 2;
       const w = new THREE.Group(); w.add(o); w.updateMatrixWorld(true); const b2 = new THREE.Box3().setFromObject(w); o.position.sub(new THREE.Vector3((b2.min.x + b2.max.x) / 2, b2.min.y, (b2.min.z + b2.max.z) / 2));
-      w.traverse((q) => { if (q.isMesh) { q.castShadow = true; } }); res({ obj: w, len: b2.max.y - b2.min.y }); }, undefined, rej)));
+      w.traverse((q) => { if (q.isMesh) { q.castShadow = true; } }); res({ obj: w, len: b2.max.y - b2.min.y }); }, undefined, (e) => { window.__propErr = String(e); rej(e); })));
   }
   function applyClass(m) {
     if (!m || !m.hero) return; const cls = look && look.cls, d = CLS[cls];
@@ -397,8 +397,8 @@ export function makeCharStage(ctx) {
     const kind = d ? d[1] : null; if (m.gearKey === kind) return; m.gearKey = kind;
     if (m.gear) { m.root.remove(m.gear); m.gear = null; } if (!kind) return;
     loadProp(kind).then((p) => { if (m.gearKey !== kind) return; const g = p.obj.clone(true), H = m.cfg.height;
-      const want = kind === "staff" ? H * 1.02 : kind === "axe" ? H * 0.42 : kind === "hatchet" ? H * 0.3 : 1; if (p.len) g.scale.setScalar(want / p.len);
-      const hr = m.hand.r; g.position.set(hr.x - 0.05, kind === "staff" ? 0.0 : Math.max(0, hr.y - want * 0.35), hr.z + 0.06); g.rotation.y = kind === "bow" ? Math.PI / 2 : 0;
+      const want = kind === "staff" ? H * 0.9 : kind === "axe" ? H * 0.42 : kind === "hatchet" ? H * 0.3 : 1; if (p.len) g.scale.setScalar(want / p.len);
+      const hr = m.hand.l; g.position.set(hr.x + 0.05, kind === "staff" ? 0.0 : Math.max(0, hr.y - want * 0.35), hr.z + 0.06); g.rotation.y = kind === "bow" ? Math.PI / 2 : 0;
       if (kind === "staff") { const orb = new THREE.Mesh(new THREE.SphereGeometry(0.055, 24, 16), new THREE.MeshStandardMaterial({ color: 0x111111, emissive: new THREE.Color(d[0]).multiplyScalar(6), roughness: 0.2 }));
         orb.position.set(0, want / g.scale.y + 0.02 / g.scale.y, 0); orb.scale.setScalar(1 / g.scale.y); g.add(orb); }
       m.gear = g; m.root.add(g); });
@@ -506,6 +506,6 @@ export function makeCharStage(ctx) {
     options() { return cur ? { hairs: cur.hairKeys.slice(), beards: Object.keys(cur.beards), horns: Object.keys(cur.horns).sort() } : null; },
     speak(sec) { speakT = sec; },
     lights() { let n = 0; scene.traverse((o) => { if (o.isLight && o.visible && o.intensity > 0) n++; }); return n; },
-    debug() { const b = new THREE.Box3().setFromObject(root); return { key: cur && cur.key, cam: camera.position.toArray().map((v) => +v.toFixed(2)), frameMode, zoom, time: timeMode, box: [b.min.toArray().map((v) => +v.toFixed(2)), b.max.toArray().map((v) => +v.toFixed(2))] }; },
+    debug() { const b = new THREE.Box3().setFromObject(root); const gb = cur && cur.gear ? new THREE.Box3().setFromObject(cur.gear) : null; return { key: cur && cur.key, gearKey: cur && cur.gearKey, gear: gb ? [gb.min.toArray().map((v) => +v.toFixed(2)), gb.max.toArray().map((v) => +v.toFixed(2))] : null, hand: cur && cur.hand ? cur.hand.r.toArray().map((v) => +v.toFixed(2)) : null, propErr: window.__propErr || null, cam: camera.position.toArray().map((v) => +v.toFixed(2)), frameMode, zoom, time: timeMode, box: [b.min.toArray().map((v) => +v.toFixed(2)), b.max.toArray().map((v) => +v.toFixed(2))] }; },
   };
 }

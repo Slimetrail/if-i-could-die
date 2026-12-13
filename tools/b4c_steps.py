@@ -24,6 +24,8 @@ with sync_playwright() as p:
         if q==0: print('QUIZ overflow',pg.evaluate(OVF)); shot(pg,'quiz',3500)
         pg.click('.cc-right [data-c=ans] >> nth=0'); pg.wait_for_timeout(250)
         if q==0: shot(pg,'quiz-answered',1500)
+        if q==0 and ONLY=='quiz':
+            print('INFO',json.dumps(pg.evaluate('S3D.info()')));sys.exit(0)
         ok(pg)
     shot(pg,'look'); ok(pg); print('STATS overflow',pg.evaluate(OVF)); shot(pg,'stats'); ok(pg); print('REALM overflow',pg.evaluate(OVF)); shot(pg,'realm')
     print('INFO',json.dumps(pg.evaluate('S3D.info()')))
