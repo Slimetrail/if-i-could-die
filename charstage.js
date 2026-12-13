@@ -286,7 +286,7 @@ export function makeCharStage(ctx) {
       geo.setAttribute("aHead", new THREE.BufferAttribute(aH, 1)); geo.setAttribute("aBreath", new THREE.BufferAttribute(aB, 1)); geo.setAttribute("aCape", new THREE.BufferAttribute(aC, 1));
       const src = o.material; const m = new THREE.MeshPhysicalMaterial({ map: src.map, normalMap: src.normalMap, roughnessMap: src.roughnessMap, metalnessMap: src.metalnessMap,
         roughness: src.roughness ?? 1, metalness: src.metalness ?? 1, emissiveMap: src.emissiveMap || null, emissive: src.emissive ? src.emissive.clone() : new THREE.Color(0), aoMap: src.aoMap || null,
-        emissiveIntensity: 0, envMapIntensity: 1.1, clearcoat: 0.05, clearcoatRoughness: 0.5, side: THREE.FrontSide });
+        emissiveIntensity: 0, envMapIntensity: 1.1, clearcoat: 0.05, clearcoatRoughness: 0.5, side: THREE.DoubleSide, transparent: false, alphaTest: 0 });   // cloaks are single-sided shells: draw both faces, ignore texture alpha (elf cloak edges looked see-through)
       if (src.normalScale) m.normalScale.copy(src.normalScale);
       m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U);
         sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aHead; attribute float aBreath; attribute float aCape; uniform mat3 uHead; uniform vec3 uPivot; uniform float uBreath; uniform vec2 uCape; varying float vCls;")
@@ -294,7 +294,7 @@ export function makeCharStage(ctx) {
           .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = normalize(mix(objectNormal, uHead * objectNormal, aHead));")
           .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = mix(transformed, uHead * (transformed - uPivot) + uPivot, aHead);\ntransformed.xz += transformed.xz * uBreath * aBreath;\ntransformed.xz += uCape * aCape * aCape;");
         sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uCls; uniform float uClsK; varying float vCls;")
-          .replace("#include <map_fragment>", "#include <map_fragment>\n{ vec3 cc = diffuseColor.rgb; float mx = max(cc.r, max(cc.g, cc.b)), mn = min(cc.r, min(cc.g, cc.b)); float sat = (mx - mn) / max(mx, 1e-3); float lum = dot(cc, vec3(0.299, 0.587, 0.114));\n  float k = uClsK * smoothstep(0.08, 0.45, vCls) * smoothstep(0.12, 0.35, sat + 0.15); diffuseColor.rgb = mix(cc, uCls * (lum * 2.4 + 0.02), k); }"); };
+          .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.a = opacity;\n{ vec3 cc = diffuseColor.rgb; float mx = max(cc.r, max(cc.g, cc.b)), mn = min(cc.r, min(cc.g, cc.b)); float sat = (mx - mn) / max(mx, 1e-3); float lum = dot(cc, vec3(0.299, 0.587, 0.114));\n  float k = uClsK * smoothstep(0.08, 0.45, vCls) * smoothstep(0.12, 0.35, sat + 0.15); diffuseColor.rgb = mix(cc, uCls * (lum * 2.4 + 0.02), k); }"); };
       m.customProgramCacheKey = () => "hero";
       const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; root.add(mesh); });
     return { key, race, root, hero: true, heroU: U, cfg, mats: {}, hair: {}, beards: {}, horns: {}, skinMeshes: [], hairList: [], hairKeys: [], bones: {}, rest: {}, headY: neckY + 0.13, hand: { r: hR.clone(), l: hL.clone() }, gear: null, gearKey: null,

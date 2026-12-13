@@ -126,7 +126,7 @@ R.realm=function(){
  +bar('<button class="btn pri'+(sel?"":" dis")+'" data-act="next" '+(sel?"":"disabled")+'>Choose kingdom</button>')+'</div>';};
 /* ---- flow ---- */
 var ORDER=["race","cls","quiz","look","stats","realm","begin"];
-function show(name){if(window.Create&&Create.has(name)){st.screen=name;Create.render(name);return;}if(window.Create)Create.leave();st.screen=name;app.innerHTML=R[name]();var b=app.querySelector(".body");if(b)b.scrollTop=0;
+function show(name){if(name==="menu")freeRotate();if(window.Create&&Create.has(name)){st.screen=name;Create.render(name);return;}if(window.Create)Create.leave();st.screen=name;app.innerHTML=R[name]();var b=app.querySelector(".body");if(b)b.scrollTop=0;
  app.querySelectorAll(".fill").forEach(function(f){requestAnimationFrame(function(){requestAnimationFrame(function(){f.style.width=f.dataset.w+"%";});});});
 mount3d(name);}
 function lookParams(){var A=D.A[st.race],l=st.look;return {race:st.race,sex:st.sex,face:l.face,hair:l.hair,skinHex:A.skin[l.skin][1],eyesHex:A.eyes[l.eyes][1],hcolHex:A.hcol[l.hcol][1]};}
@@ -148,6 +148,15 @@ function back(){var s=st.screen;
  if(s==="quiz"){if(st.qi>0){st.qi--;show("quiz");}else show("cls");return;}
  if(s==="look"){st.qi=7;show("quiz");return;}
  show(ORDER[ORDER.indexOf(s)-1]);}
+/* landscape by default once play starts (Jeremy 2026-12-12): lock on New Game / Continue; the intro and menu stay free to rotate.
+   Installed PWA: lock works directly. Chrome tab: fullscreen first, then lock. Any failure shows a small rotate hint in portrait. */
+function lockLand(){var de=document.documentElement,so=screen.orientation;try{
+ if(!so||!so.lock){de.classList.add("need-rotate");return;}
+ var app=matchMedia("(display-mode: standalone)").matches||matchMedia("(display-mode: fullscreen)").matches,p=Promise.resolve();
+ if(!app&&!document.fullscreenElement&&de.requestFullscreen)p=de.requestFullscreen({navigationUI:"hide"}).catch(function(){});
+ p.then(function(){return so.lock("landscape");}).then(function(){de.classList.remove("need-rotate");},function(){de.classList.add("need-rotate");});
+}catch(e){de.classList.add("need-rotate");}}
+function freeRotate(){var de=document.documentElement;de.classList.remove("need-rotate");try{if(screen.orientation&&screen.orientation.unlock)screen.orientation.unlock();}catch(e){}}
 function newGame(){st.seed=(Math.random()*4294967296)>>>0;st.count=0;st.kingdoms=[];st.realm=null;st.race=null;st.cls=null;st.deck=[];st.ans=[];st.look=null;st.name="";st.sex="m";st.fromContinue=false;st.portrait=null;st.view=null;st.count=3;rollWorld();show("race");}
 function rollWorld(){var r=mul32(st.seed),others=RACES.filter(function(x){return x!=="dwarf";}),pick=[];
  while(pick.length<st.count-1){var k=Math.floor(r()*others.length);pick.push(others.splice(k,1)[0]);}
@@ -178,6 +187,7 @@ function checkUpdate(){
 /* ---- events ---- */
 document.addEventListener("click",function(e){
  var t=e.target.closest("[data-act]");if(!t||t.disabled)return;var a=t.dataset.act,v=t.dataset.v;
+ if(a==="new"||a==="confirmnew"||a==="cont")lockLand();
  if(a==="new"){if(hasSave())dlg("Start a new game?","This deletes your saved game.",'<button class="btn" data-act="closedlg">Cancel</button><button class="btn pri" data-act="confirmnew">Delete and start</button>');else newGame();}
  else if(a==="confirmnew"){closeDlg();try{localStorage.removeItem(SK);}catch(x){}newGame();}
  else if(a==="closedlg")closeDlg();
