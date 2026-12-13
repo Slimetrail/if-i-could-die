@@ -263,6 +263,14 @@ export function makeCharStage(ctx) {
   // A key listed here replaces the procedural MPFB build. Idle life (breathing, head look-at, cape drift) is done in the vertex shader
   // from per-vertex weights computed at load, so any upright, front-facing (+Z) GLB drops in. Sources/licences: CREDITS-ASSETS.md.
   const HERO = { dragon_f: { url: "models/hero/dragon_f.glb", height: 1.95, neck: 0.835, idle: false }, dragon_m: { url: "models/hero/dragon_m.glb", height: 2.05, neck: 0.835, idle: false }, dwarf_f: { url: "models/hero/dwarf_f.glb", height: 1.32, neck: 0.835, idle: false }, dwarf_m: { url: "models/hero/dwarf_m.glb", height: 1.38, neck: 0.835, idle: false }, elf_f: { url: "models/hero/elf_f.glb", height: 1.80, neck: 0.835, idle: false }, elf_m: { url: "models/hero/elf_m.glb", height: 1.88, neck: 0.835, idle: false }, human_f: { url: "models/hero/human_f.glb", height: 1.72, neck: 0.835, idle: false }, human_m: { url: "models/hero/human_m.glb", height: 1.88, neck: 0.835, idle: false }, orc_f: { url: "models/hero/orc_f.glb", height: 1.92, neck: 0.835, idle: false }, orc_m: { url: "models/hero/orc_m.glb", height: 2.02, neck: 0.835, idle: false }, tiefling_f: { url: "models/hero/tiefling_f.glb", height: 1.76, neck: 0.835, idle: false }, tiefling_m: { url: "models/hero/tiefling_m.glb", height: 1.84, neck: 0.835, idle: false } };   // Meshy warrior base (static until the crew's rig lands)
+  // region masks (offline, tools/hero_masks.py): R skin, G hair, B eyes in the hero's UV space, plus each region's mean albedo luminance
+  let maskInfo = null; const maskJson = () => maskInfo || (maskInfo = fetch("models/hero/masks.json").then((r) => r.json()).catch(() => ({})));
+  function heroMask(key, U) { maskJson().then((J) => { const d = J[key]; if (!d) return; U.uRefL.value.set(...d.refL.map((x) => Math.pow(Math.max(x, 0.02), 2.2)));
+    new THREE.TextureLoader().load("models/hero/" + key + "_mask.png", (t) => { t.flipY = false; t.colorSpace = THREE.NoColorSpace; U.uMask.value = t; U.uMaskOn.value = heroColorsOn ? 1 : 0; U._ready = true; }); }); }
+  let heroColorsOn = false;
+  function heroColors(m) { const L = look, U = m.heroU; if (!L || !U) return; const dr = m.race === "dragon";
+    if (L.skinHex) U.uSkinC.value.set(dr && L.hcolHex ? L.hcolHex : L.skinHex); if (L.hcolHex) U.uHairC.value.set(L.hcolHex); if (L.eyesHex) U.uEyeC.value.set(L.eyesHex);
+    heroColorsOn = !!(L.skinHex || L.hcolHex || L.eyesHex); U.uMaskOn.value = U._ready && heroColorsOn ? 1 : 0; }
   function setupHero(key, race, g, cfg) {
     const root = new THREE.Group(); const meshes = []; g.scene.updateMatrixWorld(true);
     g.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
@@ -273,7 +281,9 @@ export function makeCharStage(ctx) {
     meshes.forEach((o) => { o.geometry = o.geometry.clone(); toF32(o.geometry); o.geometry.applyMatrix4(o.matrixWorld); o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox); });
     const H0 = box.max.y - box.min.y, s = cfg.height / H0, cx = (box.max.x + box.min.x) / 2, cz = (box.max.z + box.min.z) / 2;
     const Hh = cfg.height, neckY = cfg.neck * Hh, zc = 0;
-    const U = { uHead: { value: new THREE.Matrix3() }, uPivot: { value: new THREE.Vector3(0, neckY, 0.0) }, uBreath: { value: 0 }, uCape: { value: new THREE.Vector2() }, uCls: { value: new THREE.Color(1, 1, 1) }, uClsK: { value: 0 } };
+    const U = { uHead: { value: new THREE.Matrix3() }, uPivot: { value: new THREE.Vector3(0, neckY, 0.0) }, uBreath: { value: 0 }, uCape: { value: new THREE.Vector2() }, uCls: { value: new THREE.Color(1, 1, 1) }, uClsK: { value: 0 },
+      uMask: { value: null }, uMaskOn: { value: 0 }, uSkinC: { value: new THREE.Color(1, 1, 1) }, uHairC: { value: new THREE.Color(1, 1, 1) }, uEyeC: { value: new THREE.Color(1, 1, 1) }, uRefL: { value: new THREE.Vector3(0.5, 0.5, 0.5) } };
+    heroMask(key, U);
     let hR = new THREE.Vector3(-1e9, 0, 0), hL = new THREE.Vector3(1e9, 0, 0);
     meshes.forEach((o) => { const geo = o.geometry; geo.translate(-cx, -box.min.y, -cz); geo.scale(s, s, s); geo.computeBoundingBox();
       const p = geo.attributes.position, n = p.count, aH = new Float32Array(n), aB = new Float32Array(n), aC = new Float32Array(n);
@@ -293,8 +303,8 @@ export function makeCharStage(ctx) {
           .replace("#include <uv_vertex>", "#include <uv_vertex>\nvCls = aCape;")
           .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = normalize(mix(objectNormal, uHead * objectNormal, aHead));")
           .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = mix(transformed, uHead * (transformed - uPivot) + uPivot, aHead);\ntransformed.xz += transformed.xz * uBreath * aBreath;\ntransformed.xz += uCape * aCape * aCape;");
-        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uCls; uniform float uClsK; varying float vCls;")
-          .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.a = opacity;\n{ vec3 cc = diffuseColor.rgb; float mx = max(cc.r, max(cc.g, cc.b)), mn = min(cc.r, min(cc.g, cc.b)); float sat = (mx - mn) / max(mx, 1e-3); float lum = dot(cc, vec3(0.299, 0.587, 0.114));\n  float k = uClsK * smoothstep(0.08, 0.45, vCls) * smoothstep(0.12, 0.35, sat + 0.15); diffuseColor.rgb = mix(cc, uCls * (lum * 2.4 + 0.02), k); }"); };
+        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uCls; uniform float uClsK; varying float vCls; uniform sampler2D uMask; uniform float uMaskOn; uniform vec3 uSkinC; uniform vec3 uHairC; uniform vec3 uEyeC; uniform vec3 uRefL;")
+          .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.a = opacity;\n#ifdef USE_MAP\nif (uMaskOn > 0.5) { vec3 mk = texture2D(uMask, vMapUv).rgb; vec3 c0 = diffuseColor.rgb; float l = dot(c0, vec3(0.2126, 0.7152, 0.0722));\n  c0 = mix(c0, uSkinC * (l / max(uRefL.x, 0.01)), mk.r); c0 = mix(c0, uHairC * (l / max(uRefL.y, 0.01)), mk.g); c0 = mix(c0, uEyeC * (l / max(uRefL.z, 0.01)), mk.b * 0.0); /* eye recolour off until the eye mask stops catching brows */ diffuseColor.rgb = c0; }\n#endif\n{ vec3 cc = diffuseColor.rgb; float mx = max(cc.r, max(cc.g, cc.b)), mn = min(cc.r, min(cc.g, cc.b)); float sat = (mx - mn) / max(mx, 1e-3); float lum = dot(cc, vec3(0.299, 0.587, 0.114));\n  float k = uClsK * smoothstep(0.08, 0.45, vCls) * smoothstep(0.12, 0.35, sat + 0.15); diffuseColor.rgb = mix(cc, uCls * (lum * 2.4 + 0.02), k); }"); };
       m.customProgramCacheKey = () => "hero";
       const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; root.add(mesh); });
     return { key, race, root, hero: true, heroU: U, cfg, mats: {}, hair: {}, beards: {}, horns: {}, skinMeshes: [], hairList: [], hairKeys: [], bones: {}, rest: {}, headY: neckY + 0.13, hand: { r: hR.clone(), l: hL.clone() }, gear: null, gearKey: null,
@@ -351,7 +361,7 @@ export function makeCharStage(ctx) {
   const FACE_AGE = [0, 0.2, 0.3, 0, 1, 0, 0.3, 0.6, 0, 0.8];
   const FACE_D = [{}, { snout_long: 1 }, { brow_heavy: 1 }, { jaw_wide: 1 }, { snout_drop: 1 }, { snout_long: 1, brow_heavy: 1 }, { jaw_wide: 1, snout_drop: 0.7 }, { snout_long: 0.6, jaw_wide: 0.6 }, { brow_heavy: 1, snout_drop: 1 }, { snout_long: 1, jaw_wide: 1, brow_heavy: 0.5 }];
   function applyLook() {
-    if (!cur || !look) return; if (cur.hero) { applyClass(cur); return; } const L = look, m = cur, dr = m.race === "dragon";
+    if (!cur || !look) return; if (cur.hero) { heroColors(cur); applyClass(cur); return; } const L = look, m = cur, dr = m.race === "dragon";
     if (m.mats.skin) m.mats.skin.color.set(dr ? L.hcolHex : L.skinHex).multiplyScalar(dr ? 1.25 : 1.12);
     if (m.mats.tail) m.mats.tail.color.set(L.skinHex).multiplyScalar(0.95);
     if (m.mats.hide) m.mats.hide.color.set(L.hcolHex).multiplyScalar(1.3); if (m.mats.belly) m.mats.belly.color.set(L.skinHex).multiplyScalar(1.25);
@@ -506,6 +516,7 @@ export function makeCharStage(ctx) {
     options() { return cur ? { hairs: cur.hairKeys.slice(), beards: Object.keys(cur.beards), horns: Object.keys(cur.horns).sort() } : null; },
     speak(sec) { speakT = sec; },
     lights() { let n = 0; scene.traverse((o) => { if (o.isLight && o.visible && o.intensity > 0) n++; }); return n; },
+    isHero() { return !!(cur && cur.hero); },
     debug() { const b = new THREE.Box3().setFromObject(root); const gb = cur && cur.gear ? new THREE.Box3().setFromObject(cur.gear) : null; return { key: cur && cur.key, gearKey: cur && cur.gearKey, gear: gb ? [gb.min.toArray().map((v) => +v.toFixed(2)), gb.max.toArray().map((v) => +v.toFixed(2))] : null, hand: cur && cur.hand ? cur.hand.r.toArray().map((v) => +v.toFixed(2)) : null, propErr: window.__propErr || null, cam: camera.position.toArray().map((v) => +v.toFixed(2)), frameMode, zoom, time: timeMode, box: [b.min.toArray().map((v) => +v.toFixed(2)), b.max.toArray().map((v) => +v.toFixed(2))] }; },
   };
 }
