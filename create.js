@@ -5,7 +5,7 @@
 "use strict";
 var D=window.DATA,E=window.Engine,Art=window.Art;
 var STEPS=[["race","Race"],["cls","Class"],["quiz","Questions"],["look","Appearance"],["stats","Stats"],["realm","Kingdom"]];
-var HAS={race:1,cls:1,quiz:1,look:1,stats:1,realm:1};
+var HAS={race:1,cls:1,quiz:1,look:1,stats:1,realm:1,begin:1};
 var SHORT={quiz:"Quiz",look:"Looks",realm:"Realm"};   /* portrait step bar: short labels so none are cut off */
 var SPLIT={cls:1,quiz:1,stats:1,realm:1};   /* portrait: text-heavy steps put the panel on the left 60%, hero on the right 40% */
 var A=function(){return window.__app;};
@@ -109,6 +109,11 @@ function rightClass(){var s=st(),h='<h3 class="cc-h">Choose your class</h3>',sel
   h+='<div class="cc-grp"><h4>'+ic(g==="Mage"?"book":g==="Archer"?"DEX":g==="Rogue"?"eyes":"sword")+g+'</h4>'+optList(cs.map(function(c){return [c[1],c[1]+"  \u00b7  +1 "+c[2],"",dis];}),sel,"cls")+(dis?'<p class="cc-note">Dwarfs have no magic.</p>':"")+'</div>';});
  if(sel){var c=E.CLASSES.filter(function(x){return x[1]===sel;})[0];h+='<div class="cc-desc"><h4>'+esc(sel)+'</h4><p>'+esc(CLASSTXT[sel]+" "+GROUPTXT[c[0]])+'</p></div><div class="cc-cards">'+card(c[2],E.STAT_NAMES[c[2]]+" +1","Class bonus","Your class adds one point to "+E.STAT_NAMES[c[2]]+".","up")+card(c[0]==="Mage"?"book":"sword",c[0],"Class group",GROUPTXT[c[0]])+'</div>';}
  return h;}
+function rightBegin(){var s=st(),A0=A(),S=A0.stats(),c=s.cls?E.CLASSES.filter(function(x){return x[1]===s.cls;})[0]:null;
+ return '<h3 class="cc-h">Ready to begin</h3><div class="cc-ready"><b class="nm">'+esc(s.name||"Nameless")+'</b>'
+ +'<div class="rows"><span>Race</span><b>'+(s.sex==="m"?"Male ":"Female ")+esc((A0.RSING||{})[s.race]||s.race)+'</b><span>Class</span><b>'+esc(s.cls||"")+(c?' <small>('+c[0]+')</small>':'')+'</b><span>Kingdom</span><b>'+(s.realm?esc("Kingdom of the "+A0.RNAME[s.realm]):"Not chosen")+'</b></div>'
+ +'<div class="cc-statbox">'+S.map(function(x){return '<div><b>'+x.total+'</b><small>'+esc(x.stat)+'</small></div>';}).join("")+'</div>'
+ +'<p class="cc-note">This is where this build ends. Play comes next; your character is saved.</p><small class="cred">Designed and created by SlimeTrail Productions</small></div>';}
 function rightQuiz(){var s=st(),i=s.qi,q=D.Q[s.deck[i]],perm=s.perm[i],cur=s.ans[i];
  return '<h3 class="cc-h">Question '+(i+1)+' of 8</h3><div class="cc-qprog">'+s.deck.map(function(_,k){return '<i class="'+(s.ans[k]!=null?"a":"")+(k===i?" c":"")+'"></i>';}).join("")+'</div>'
  +'<div class="cc-desc stem"><small>Who are you?</small><p>'+esc(q.s)+'</p></div>'+optList(perm.map(function(ai){return [String(ai),q.a[ai].t];}),cur==null?null:String(cur),"ans");}
@@ -118,6 +123,7 @@ function thumbs(kind,names,cur){return '<div class="cc-thumbs">'+names.map(funct
 function swatches(field,arr,cur){return '<div class="cc-sws">'+arr.map(function(c,i){return '<button class="cc-sw'+(i===cur?" sel":"")+'" data-c="pick" data-f="'+field+'" data-v="'+i+'" aria-label="'+esc(c[0])+'"><span style="background:'+c[1]+'"></span></button>';}).join("")+'</div><p class="cc-cap">'+esc(arr[cur][0])+'</p>';}
 function hairNames(){var S=S3(),o=S&&S.char.options();return (o&&o.hairs.length?o.hairs:["Hair_short02"]).map(function(k){var b=k.replace("Hair_","");return HAIRNAME[b]||b;});}
 function rightLook(){var s=st(),l=look(),Ar=D.A[s.race],dr=s.race==="dragon",c=ui.cat,h="",S0=S3(),hero=!!(S0&&S0.char.isHero&&S0.char.isHero());
+ var title=cats().filter(function(x){return x[0]===c;})[0];title=title?title[1]:"Face";
  /* the new heroes are single baked meshes: shape and style controls are hidden until the rigged versions land; colours work through region masks */
  var NOTE=function(t){return '<p class="cc-note">'+t+'</p>';};
  if(hero&&c==="face")h+=NOTE("Face shape and sculpt sliders arrive with the rigged hero. Skin, hair and eye colours already work.");
@@ -125,7 +131,6 @@ function rightLook(){var s=st(),l=look(),Ar=D.A[s.race],dr=s.race==="dragon",c=u
  else if(hero&&c==="beard")h+=NOTE("Beard styles arrive with the rigged hero. Beard colour follows hair colour.")+'<span class="lbl">Color</span>'+swatches("hcol",Ar.hcol,l.hcol);
  else if(hero&&c==="horns")h+=NOTE("Horn styles arrive with the rigged hero.");
  else
- var title=cats().filter(function(x){return x[0]===c;})[0];title=title?title[1]:"Face";
  if(c==="face"){var fn=Ar.faces;h+=arrows("face","Face shape",fn[l.face],l.face,fn.length)+thumbs("face",fn,l.face)+slider("adj.jaw","Jaw width",l.adj.jaw,-0.6,1)+slider("adj.nose",dr?"Snout length":"Nose length",l.adj.nose,-0.6,1)+slider("adj.brow","Brow ridge",l.adj.brow,-0.6,1)+(dr?"":slider("adj.cheek","Cheekbones",l.adj.cheek,-0.6,1));}
  else if(c==="hair"){var hn=hairNames();h+=arrows("hair","Style",hn[l.hair%hn.length],l.hair%hn.length,hn.length)+thumbs("hair",hn,l.hair%hn.length)+'<span class="lbl">Color</span>'+swatches("hcol",Ar.hcol,l.hcol);}
  else if(c==="beard"){h+=arrows("beard","Beard",BEARDN[l.beard],l.beard,4)+thumbs("beard",BEARDN,l.beard)+'<span class="lbl">Color</span>'+swatches("hcol",Ar.hcol,l.hcol);}
@@ -149,7 +154,7 @@ function rightRealm(){var s=st(),ks=s.kingdoms,sel=s.realm,vw=sel||ks[0],K=D.K[v
  +'<div class="cc-cards">'+card("kingdom","Region","Land",K.region.replace(/ \(.*\)$/,""))+'<button class="cc-card" data-c="hist" data-v="'+vw+'">'+ic("book")+'<span><b>History</b><small>Read the full history</small></span></button></div>';}
 /* ---------- render */
 function render(name){var s=st();closeTip();if(name==="race"&&!s.race){s.race="human";}
- var leftHtml=name==="look"?leftLook():summary(),rightHtml={race:rightRace,cls:rightClass,quiz:rightQuiz,look:rightLook,stats:rightStats,realm:rightRealm}[name]();
+ var leftHtml=name==="look"?leftLook():summary(),rightHtml={race:rightRace,cls:rightClass,quiz:rightQuiz,look:rightLook,stats:rightStats,realm:rightRealm,begin:rightBegin}[name]();
  var ok=name==="race"?!!s.race:name==="cls"?!!s.cls:name==="quiz"?s.ans[s.qi]!=null:name==="realm"?!!s.realm:true;
  var lbl=name==="quiz"?(s.qi<7?"Next question":"Finish questions"):name==="realm"?"Choose kingdom":"Confirm";
  var ws=wide(),lsh=ui.left==null?(!ws&&name!=="look"):ui.left,rsh=ui.right==null?false:ui.right;if(!ws&&name==="look")lsh=false;
@@ -162,7 +167,7 @@ function render(name){var s=st();closeTip();if(name==="race"&&!s.race){s.race="h
  +(!ws&&!split?'<button class="cc-tab r'+(rsh?"":" open")+'" data-c="tr" aria-label="'+(rsh?"Show":"Hide")+' choices">'+ic(rsh?"up":"down")+'</button>':"")
  +(name==="race"&&s.race&&false?'<aside class="cc-tipcard glass" aria-live="polite"><div class="th">'+'<span class="cc-sh">'+(Art&&Art.shield?Art.shield(s.race):"")+'</span><div><b>'+A().RNAME[s.race]+'</b><small>'+(s.sex==="m"?"Male":"Female")+' \u00b7 Race</small></div></div><p>'+esc(D.K[s.race].blurb)+'</p></aside>':"")
  +'<button class="cc-dn glass" data-c="daynight" aria-label="Switch to '+(night?"day":"night")+'">'+ic(night?"sun":"moon")+'<span>'+(night?"Day":"Night")+'</span></button>'
- +'<footer class="cc-foot"><button class="cc-btn" data-c="back">Back</button><button class="cc-btn pri'+(ok?"":" dis")+'" data-c="ok"'+(ok?"":" disabled")+'>'+lbl+'</button>'+(name==="look"?'<button class="cc-btn" data-c="rand">Randomize</button>':'<span class="cc-sp"></span>')+'</footer>';
+ +(name==="begin"?'<footer class="cc-foot"><button class="cc-btn" data-act="menu">Menu</button><button class="cc-btn pri" data-act="begin">Begin</button><span class="cc-sp"></span></footer>':'<footer class="cc-foot"><button class="cc-btn" data-c="back">Back</button><button class="cc-btn pri'+(ok?"":" dis")+'" data-c="ok"'+(ok?"":" disabled")+'>'+lbl+'</button>'+(name==="look"?'<button class="cc-btn" data-c="rand">Randomize</button>':'<span class="cc-sp"></span>')+'</footer>');
  refresh3d();requestAnimationFrame(insets);
  var S2=S3();if(S2)S2.char.frame(name==="look"&&(ui.cat==="face"||ui.cat==="hair"||ui.cat==="beard"||ui.cat==="eyes"||ui.cat==="scars"||ui.cat==="tattoo"||ui.cat==="horns")?"face":"body");}
 function rerender(){var r=document.querySelector(".cc-right .cc-scroll"),y=r?r.scrollTop:0;render(st().screen);r=document.querySelector(".cc-right .cc-scroll");if(r)r.scrollTop=y;}

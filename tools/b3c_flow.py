@@ -25,5 +25,5 @@ with sync_playwright() as p:
         pg.evaluate('document.querySelector("[data-c=ok]").click()'); pg.wait_for_timeout(700)
     final=pg.evaluate('__app.st.screen'); cc=pg.evaluate('!!document.querySelector(".cc")')
     print('PATH',' > '.join(seen)); print('FINAL',final,'creator-visible',cc)
-    print('RESULT','PASS' if final not in CREATE and not cc and not [e for e in errs if e.startswith('pageerror')] else 'FAIL')
+    print('RESULT','PASS' if final not in CREATE and (not cc or final=='begin') and not [e for e in errs if e.startswith('pageerror')] else 'FAIL')
     print('\n'.join(errs)[:2000])
