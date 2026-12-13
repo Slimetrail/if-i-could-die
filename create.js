@@ -117,7 +117,14 @@ function arrows(field,label,name,i,n){return '<div class="cc-arr"><span class="l
 function thumbs(kind,names,cur){return '<div class="cc-thumbs">'+names.map(function(n,i){return '<button class="cc-th'+(i===cur?" sel":"")+'" data-c="pick" data-f="'+kind+'" data-v="'+i+'"><img id="th-'+kind+'-'+i+'" alt=""><span>'+esc(n)+'</span></button>';}).join("")+'</div>';}
 function swatches(field,arr,cur){return '<div class="cc-sws">'+arr.map(function(c,i){return '<button class="cc-sw'+(i===cur?" sel":"")+'" data-c="pick" data-f="'+field+'" data-v="'+i+'" aria-label="'+esc(c[0])+'"><span style="background:'+c[1]+'"></span></button>';}).join("")+'</div><p class="cc-cap">'+esc(arr[cur][0])+'</p>';}
 function hairNames(){var S=S3(),o=S&&S.char.options();return (o&&o.hairs.length?o.hairs:["Hair_short02"]).map(function(k){var b=k.replace("Hair_","");return HAIRNAME[b]||b;});}
-function rightLook(){var s=st(),l=look(),Ar=D.A[s.race],dr=s.race==="dragon",c=ui.cat,h="";
+function rightLook(){var s=st(),l=look(),Ar=D.A[s.race],dr=s.race==="dragon",c=ui.cat,h="",S0=S3(),hero=!!(S0&&S0.char.isHero&&S0.char.isHero());
+ /* the new heroes are single baked meshes: shape and style controls are hidden until the rigged versions land; colours work through region masks */
+ var NOTE=function(t){return '<p class="cc-note">'+t+'</p>';};
+ if(hero&&c==="face")h+=NOTE("Face shape and sculpt sliders arrive with the rigged hero. Skin, hair and eye colours already work.");
+ else if(hero&&c==="hair")h+=NOTE("Hair styles arrive with the rigged hero. Hair colour works now.")+'<span class="lbl">Color</span>'+swatches("hcol",Ar.hcol,l.hcol);
+ else if(hero&&c==="beard")h+=NOTE("Beard styles arrive with the rigged hero. Beard colour follows hair colour.")+'<span class="lbl">Color</span>'+swatches("hcol",Ar.hcol,l.hcol);
+ else if(hero&&c==="horns")h+=NOTE("Horn styles arrive with the rigged hero.");
+ else
  var title=cats().filter(function(x){return x[0]===c;})[0];title=title?title[1]:"Face";
  if(c==="face"){var fn=Ar.faces;h+=arrows("face","Face shape",fn[l.face],l.face,fn.length)+thumbs("face",fn,l.face)+slider("adj.jaw","Jaw width",l.adj.jaw,-0.6,1)+slider("adj.nose",dr?"Snout length":"Nose length",l.adj.nose,-0.6,1)+slider("adj.brow","Brow ridge",l.adj.brow,-0.6,1)+(dr?"":slider("adj.cheek","Cheekbones",l.adj.cheek,-0.6,1));}
  else if(c==="hair"){var hn=hairNames();h+=arrows("hair","Style",hn[l.hair%hn.length],l.hair%hn.length,hn.length)+thumbs("hair",hn,l.hair%hn.length)+'<span class="lbl">Color</span>'+swatches("hcol",Ar.hcol,l.hcol);}
