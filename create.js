@@ -13,7 +13,7 @@ var st=function(){return A().st;};
 var app=document.getElementById("app");
 var ui={left:null,right:null,hl:{},cat:"face",tip:null,done:{},mounted:false,thumbs:{},qsel:null};
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
-function wide(){return innerWidth>=820;}
+function wide(){return innerWidth>=820||(innerWidth>=560&&innerWidth/innerHeight>1.3);}   /* landscape 3-column layout on any wide phone (S24 Chrome tab is ~870x380) */
 /* ---------- icons (in-house SVG) */
 var IC={up:'<path d="M6 15l6-6 6 6"/>',down:'<path d="M6 9l6 6 6-6"/>',
  face:'<circle cx="12" cy="11" r="7"/><circle cx="9.5" cy="10" r="1"/><circle cx="14.5" cy="10" r="1"/><path d="M9 14q3 2 6 0"/>',
@@ -160,7 +160,7 @@ function render(name){var s=st();closeTip();if(name==="race"&&!s.race){s.race="h
  +(!ws?'<button class="cc-tab l'+(lsh?"":" open")+'" data-c="tl" aria-label="'+(lsh?"Show":"Hide")+' left panel">'+ic(lsh?(name==="look"?"face":"menu"):"close")+'</button>':"")
  +'<aside class="cc-right glass'+(rsh?" shut":"")+'" aria-label="Choices"><div class="cc-scroll">'+rightHtml+'</div></aside>'
  +(!ws&&!split?'<button class="cc-tab r'+(rsh?"":" open")+'" data-c="tr" aria-label="'+(rsh?"Show":"Hide")+' choices">'+ic(rsh?"up":"down")+'</button>':"")
- +(name==="race"&&s.race&&ws?'<aside class="cc-tipcard glass" aria-live="polite"><div class="th">'+'<span class="cc-sh">'+(Art&&Art.shield?Art.shield(s.race):"")+'</span><div><b>'+A().RNAME[s.race]+'</b><small>'+(s.sex==="m"?"Male":"Female")+' \u00b7 Race</small></div></div><p>'+esc(D.K[s.race].blurb)+'</p></aside>':"")
+ +(name==="race"&&s.race&&false?'<aside class="cc-tipcard glass" aria-live="polite"><div class="th">'+'<span class="cc-sh">'+(Art&&Art.shield?Art.shield(s.race):"")+'</span><div><b>'+A().RNAME[s.race]+'</b><small>'+(s.sex==="m"?"Male":"Female")+' \u00b7 Race</small></div></div><p>'+esc(D.K[s.race].blurb)+'</p></aside>':"")
  +'<button class="cc-dn glass" data-c="daynight" aria-label="Switch to '+(night?"day":"night")+'">'+ic(night?"sun":"moon")+'<span>'+(night?"Day":"Night")+'</span></button>'
  +'<footer class="cc-foot"><button class="cc-btn" data-c="back">Back</button><button class="cc-btn pri'+(ok?"":" dis")+'" data-c="ok"'+(ok?"":" disabled")+'>'+lbl+'</button>'+(name==="look"?'<button class="cc-btn" data-c="rand">Randomize</button>':'<span class="cc-sp"></span>')+'</footer>';
  refresh3d();requestAnimationFrame(insets);

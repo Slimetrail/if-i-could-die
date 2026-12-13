@@ -96,7 +96,7 @@
 .cc-stat .tr{position:relative;height:8px;border-radius:4px;background:#2a2b31;margin:4px 0}.cc-stat .fl{height:100%;border-radius:4px;background:linear-gradient(90deg,#8a6a2a,#E7C878)}.cc-stat .tr i{position:absolute;top:-3px;width:2px;height:14px;background:#F3EEE2}
 .cc-stat small{font-size:12px;color:#D4CDBE}.cc-tot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.35);font-weight:700}.cc-tot b{font-size:20px;color:#FFF3D2}
 /* landscape / wide: three fixed columns, no drawers */
-@media (min-width:820px){
+@media (min-width:820px), (min-width:560px) and (min-aspect-ratio:13/10){
 .cc-left,.cc-right{top:calc(74px + env(safe-area-inset-top));bottom:calc(78px + env(safe-area-inset-bottom));height:auto}
 .cc-left{width:280px}.cc-right{left:auto;right:6px;width:340px}
 .cc-left.rail{top:calc(74px + env(safe-area-inset-top));bottom:calc(78px + env(safe-area-inset-bottom));right:auto;width:110px;height:auto;overflow-y:auto;overflow-x:hidden}
@@ -123,10 +123,10 @@
 .cc-tipcard{position:absolute;left:64px;right:8px;top:calc(80px + env(safe-area-inset-top));padding:10px 12px;z-index:2}
 .cc-tipcard .th{display:flex;align-items:center;gap:8px}.cc-tipcard b{display:block;font:700 16px "Cinzel",serif;color:#F2DFA8}.cc-tipcard small{font-size:12px;color:#D4CDBE}
 .cc-tipcard p{margin:6px 0 0;font-size:14px;line-height:1.35;color:#EDE7DA;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-@media (min-width:820px){.cc-tipcard{left:auto;right:360px;top:auto;bottom:100px;width:300px}}
+@media (min-width:820px), (min-width:560px) and (min-aspect-ratio:13/10){.cc-tipcard{left:auto;right:360px;top:auto;bottom:100px;width:300px}}
 
 /* portrait split for text-heavy steps (quiz, class, stats, kingdom): panel left 60%, hero right 40%, no scrolling at 412x915 */
-@media (max-width:819px){
+@media (max-width:559px), (max-width:819px) and (max-aspect-ratio:13/10){
 .cc-ui.split .cc-right{left:4px;right:auto;width:60%;top:calc(66px + env(safe-area-inset-top));bottom:var(--fb);height:auto;transform:none}
 .cc-ui.split .cc-right .cc-scroll{padding:10px 9px}
 .cc-ui.split .cc-h{font-size:15px;margin:0 0 6px}
@@ -137,11 +137,11 @@
 }
 
 .cc-step .sh{display:none}
-@media (max-width:819px){.cc-step .lg{display:none}.cc-step .sh{display:inline}}
-@media (max-width:819px){.cc-ui.split .cc-tab.l{left:auto;right:8px}}
-@media (max-width:819px){.cc-ui.split.st-cls .cc-opt{min-height:40px;padding:6px 10px;font-size:15px}.cc-ui.split.st-cls .cc-h{margin:0 0 2px}}
+@media (max-width:559px), (max-width:819px) and (max-aspect-ratio:13/10){.cc-step .lg{display:none}.cc-step .sh{display:inline}}
+@media (max-width:559px), (max-width:819px) and (max-aspect-ratio:13/10){.cc-ui.split .cc-tab.l{left:auto;right:8px}}
+@media (max-width:559px), (max-width:819px) and (max-aspect-ratio:13/10){.cc-ui.split.st-cls .cc-opt{min-height:40px;padding:6px 10px;font-size:15px}.cc-ui.split.st-cls .cc-h{margin:0 0 2px}}
 /* short landscape (phone on its side, ~412px tall): the quiz hides the "?" summary, widens the panel and lays the 4 answers out 2x2 so none scroll */
-@media (min-width:820px) and (max-height:520px){
+@media (min-width:820px) and (max-height:520px), (min-width:560px) and (min-aspect-ratio:13/10) and (max-height:520px){
 .cc-ui.st-quiz .cc-left{display:none}
 .cc-ui.st-quiz .cc-right{width:min(58vw,600px)}
 .cc-ui.st-quiz .cc-right .cc-scroll{padding:8px 10px}
@@ -153,9 +153,25 @@
 .cc-ui.st-quiz .cc-opts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .cc-ui.st-quiz .cc-opt{min-height:44px;padding:6px 9px;font-size:14px;line-height:1.25}
 }
-@media (min-width:820px) and (max-height:520px){.cc-ui.st-quiz .cc-dn{left:8px}}
+@media (min-width:820px) and (max-height:520px), (min-width:560px) and (min-aspect-ratio:13/10) and (max-height:520px){.cc-ui.st-quiz .cc-dn{left:8px}}
 
 /* rotate hint when the landscape lock is unavailable */
-@media (orientation:portrait){html.need-rotate body::after{content:"\21BB  Turn your phone sideways for the best view";position:fixed;left:50%;transform:translateX(-50%);top:calc(70px + env(safe-area-inset-top));z-index:50;padding:7px 14px;border-radius:999px;background:rgba(14,12,10,.88);border:1px solid #b8913f;color:#F2DFA8;font:600 13px "Atkinson Hyperlegible",sans-serif;white-space:nowrap;pointer-events:none}}
-@media (min-width:820px){.cc-ui.st-quiz .cc-dn{left:8px!important}}
+@media (orientation:portrait){html.need-rotate body::after{content:"\21BB  Turn your phone sideways for the best view";position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:50;animation:rotHint 4.4s forwards;padding:7px 14px;border-radius:999px;background:rgba(14,12,10,.88);border:1px solid #b8913f;color:#F2DFA8;font:600 13px "Atkinson Hyperlegible",sans-serif;white-space:nowrap;pointer-events:none}}
+@media (min-width:820px), (min-width:560px) and (min-aspect-ratio:13/10){.cc-ui.st-quiz .cc-dn{left:8px!important}}
 .cc-note{margin:4px 0 10px;padding:8px 10px;border-left:3px solid #b8913f;background:rgba(184,145,63,.08);color:#E8DFC8;font:italic 14px/1.4 "Atkinson Hyperlegible",sans-serif}
+@keyframes rotHint{0%,85%{opacity:1}100%{opacity:0;visibility:hidden}}
+/* short landscape (phones held sideways, 360-520px tall): keep the 3-column layout, scale bars, panels and type down; panels scroll inside if they must */
+@media (min-width:560px) and (min-aspect-ratio:13/10) and (max-height:520px){
+.cc-left{width:clamp(200px,27vw,280px)}.cc-right{width:clamp(270px,36vw,340px)}
+.cc-ui.st-quiz .cc-right{width:min(58vw,600px)}
+.cc-step{min-height:clamp(36px,10vh,48px)}.cc-step i{width:18px;height:18px}
+.cc-left,.cc-right,.cc-left.rail{top:calc(clamp(46px,13vh,74px) + env(safe-area-inset-top));bottom:calc(clamp(52px,15vh,78px) + env(safe-area-inset-bottom))}
+.cc-btn{min-height:clamp(40px,11vh,52px)}.cc-foot{bottom:calc(5px + env(safe-area-inset-bottom))}
+.cc-dn,.is-look .cc-dn,.pt-shut .cc-dn{bottom:calc(clamp(56px,16vh,86px) + env(safe-area-inset-bottom));min-height:40px}
+.cc-dn{left:calc(clamp(200px,27vw,280px) + 18px)}.is-look .cc-dn{left:130px}
+.cc-h{font-size:clamp(14px,4vh,18px);margin-bottom:4px}
+.cc-ig{min-height:clamp(46px,13vh,76px);font-size:13px;gap:2px}.cc-ig .cc-sh svg,.cc-ig .cc-sh{width:clamp(20px,6vh,30px);height:clamp(20px,6vh,30px)}
+.cc-igrid{gap:5px;margin-bottom:5px}
+.cc-right .cc-scroll{overflow-y:auto}
+.cc-left{padding:8px;font-size:13px}
+}
