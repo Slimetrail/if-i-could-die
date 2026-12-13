@@ -183,3 +183,19 @@
 @media (max-width:819px){.cc-statbox{grid-template-columns:repeat(4,1fr)}}
 .cc-ui.st-begin .cc-left,.cc-ui.st-begin .cc-tab.l{display:none}
 @media (min-width:820px){.cc-ui.st-begin .cc-right{width:min(46vw,460px)}}
+
+/* calmer screen (Jeremy: "looks busy"): slimmer step bar without ornament, lighter corner frames, safe-area aware */
+.cc-dn{display:none!important}
+.cc-steps.glass::after,.cc-steps.glass::before{display:none}
+.cc-steps{padding:2px 4px;background:rgba(10,11,16,.72)!important;box-shadow:none!important;border-color:rgba(201,168,92,.35)!important}
+.cc-step{min-height:38px}.cc-step i{width:18px;height:18px;font-size:10px}
+.glass::after{opacity:.5;transform:scale(.8)}
+.cc-top{left:calc(6px + env(safe-area-inset-left));right:calc(6px + env(safe-area-inset-right))}
+/* landscape: 2 columns on steps 1-6 (big hero left/centre, panel right); the full summary only on Ready to begin; the appearance rail stays */
+@media (min-width:820px), (min-width:560px) and (min-aspect-ratio:13/10){
+.cc-left:not(.rail){display:none}
+.cc-left.rail{left:calc(6px + env(safe-area-inset-left))}
+.cc-right{right:calc(6px + env(safe-area-inset-right));width:clamp(300px,40vw,420px)}
+.cc-ui.st-quiz .cc-right{width:min(52vw,560px)}
+.cc-foot{bottom:calc(6px + env(safe-area-inset-bottom))}
+}

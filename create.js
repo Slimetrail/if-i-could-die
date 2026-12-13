@@ -166,7 +166,7 @@ function render(name){var s=st();closeTip();if(name==="race"&&!s.race){s.race="h
  +'<aside class="cc-right glass'+(rsh?" shut":"")+'" aria-label="Choices"><div class="cc-scroll">'+rightHtml+'</div></aside>'
  +(!ws&&!split?'<button class="cc-tab r'+(rsh?"":" open")+'" data-c="tr" aria-label="'+(rsh?"Show":"Hide")+' choices">'+ic(rsh?"up":"down")+'</button>':"")
  +(name==="race"&&s.race&&false?'<aside class="cc-tipcard glass" aria-live="polite"><div class="th">'+'<span class="cc-sh">'+(Art&&Art.shield?Art.shield(s.race):"")+'</span><div><b>'+A().RNAME[s.race]+'</b><small>'+(s.sex==="m"?"Male":"Female")+' \u00b7 Race</small></div></div><p>'+esc(D.K[s.race].blurb)+'</p></aside>':"")
- +'<button class="cc-dn glass" data-c="daynight" aria-label="Switch to '+(night?"day":"night")+'">'+ic(night?"sun":"moon")+'<span>'+(night?"Day":"Night")+'</span></button>'
+ 
  +(name==="begin"?'<footer class="cc-foot"><button class="cc-btn" data-act="menu">Menu</button><button class="cc-btn pri" data-act="begin">Begin</button><span class="cc-sp"></span></footer>':'<footer class="cc-foot"><button class="cc-btn" data-c="back">Back</button><button class="cc-btn pri'+(ok?"":" dis")+'" data-c="ok"'+(ok?"":" disabled")+'>'+lbl+'</button>'+(name==="look"?'<button class="cc-btn" data-c="rand">Randomize</button>':'<span class="cc-sp"></span>')+'</footer>');
  refresh3d();requestAnimationFrame(insets);
  var S2=S3();if(S2)S2.char.frame(name==="look"&&(ui.cat==="face"||ui.cat==="hair"||ui.cat==="beard"||ui.cat==="eyes"||ui.cat==="scars"||ui.cat==="tattoo"||ui.cat==="horns")?"face":"body");}
