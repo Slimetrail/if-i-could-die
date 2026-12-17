@@ -171,7 +171,10 @@ function render(name){var s=st();closeTip();if(name==="race"&&!s.race){s.race="h
  refresh3d();requestAnimationFrame(insets);
  var S2=S3();if(S2)S2.char.frame(name==="look"&&(ui.cat==="face"||ui.cat==="hair"||ui.cat==="beard"||ui.cat==="eyes"||ui.cat==="scars"||ui.cat==="tattoo"||ui.cat==="horns")?"face":"body");}
 function rerender(){var r=document.querySelector(".cc-right .cc-scroll"),y=r?r.scrollTop:0;render(st().screen);r=document.querySelector(".cc-right .cc-scroll");if(r)r.scrollTop=y;}
-function leave(){closeTip();ui.mounted=false;}
+/* WO-TECH-3: an answer tap plays that answer’s QR01..QR21 reaction on the hero (table in quizreact.js). Nothing here advances the quiz: the Next button is the only way on,
+   so the 1.5-2.8 s clip is never cut by an auto-advance, and the hero stays mounted when the question changes, so the clip finishes. Never throws into the flow. */
+function quizReact(ai,already){try{var S=S3(),QR=window.QuizReact,s=st();if(!S||!S.char||!S.char.react||!QR)return;var q=D.Q[s.deck[s.qi]],clip=q&&QR.clipFor(q.id,ai);if(clip)S.char.react({key:QR.keyOf(q.id,ai),clip:clip,selected:!!already});}catch(e){}}
+function leave(){closeTip();ui.mounted=false;try{var S=S3();if(S&&S.char&&S.char.reactCancel)S.char.reactCancel();}catch(e){}}
 /* ---------- flow */
 function go(name){var s=st();A().show(name);}
 function confirm(){var s=st(),n=s.screen;ui.done[n]=1;
@@ -196,7 +199,7 @@ document.addEventListener("click",function(e){var t=e.target.closest("[data-c]")
  else if(a==="race"){s.race=v;s.look=null;look();rerender();}
  else if(a==="sex"){s.sex=v;rerender();}
  else if(a==="cls"){s.cls=v;rerender();}
- else if(a==="ans"){s.ans[s.qi]=+v;rerender();}
+ else if(a==="ans"){var was=s.ans[s.qi];s.ans[s.qi]=+v;rerender();quizReact(+v,was===+v);}
  else if(a==="cat"){ui.cat=v;if(!wide())ui.right=false;rerender();}
  else if(a==="arr"){l=look();var f=t.dataset.f,n={face:10,hair:hairNames().length,beard:4,horns:3,scar:5,tattoo:5,voice:4}[f];l[f]=((l[f]|0)+ +t.dataset.d+n)%n;rerender();if(f==="voice")speak();}
  else if(a==="pick"){l=look();l[t.dataset.f]=+v;rerender();}
