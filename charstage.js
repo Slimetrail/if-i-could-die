@@ -259,6 +259,20 @@ export function makeCharStage(ctx) {
     return info;
   }
   function bone(m, n) { const B = m.bones; return B[n] || B[n.replace(".", "")] || B[n.replace(".", "_")]; }
+  // ---------- bone sockets (WO-TECH-2). Contract: specs/ue5-hero-rig-socket-spec.md (d1649409) + assets/hero/rig/ue5-socket-spec.md (80f5c5d8, rulings D17/D18/D20/D22/D28).
+  // A socket is an Empty named SOCKET_<kind>_<place>[_<side>] parented to a bone. A prop is mounted as a child of its socket with an IDENTITY local transform
+  // (position 0, quaternion identity, scale 1); the prop is authored in the socket frame (+X tip, +Z working face, origin grip centre), so no per-weapon offsets.
+  // Sockets are protected: nothing here removes, renames or re-transforms a SOCKET_* node, only adds and removes prop children under it.
+  const SOCKET_PREFIX = "SOCKET_";
+  const SOCKETS_REQUIRED = ["SOCKET_grip_r", "SOCKET_grip_l", "SOCKET_carry_shield_l", "SOCKET_stow_bow_back", "SOCKET_stow_staff_back", "SOCKET_stow_shield_back", "SOCKET_stow_sword_hip_l", "SOCKET_stow_sword_hip_r", "SOCKET_stow_shield_hip_l", "SOCKET_pouch_belt", "SOCKET_coin_r", "SOCKET_item_r"];   // 12 on every race (bow stow is not exposed on Dragons, W56)
+  const SOCKETS_OPTIONAL = ["SOCKET_wear_head", "SOCKET_wear_cape_l", "SOCKET_wear_cape_r", "SOCKET_wear_charm", "SOCKET_claw_strike_l", "SOCKET_claw_strike_r", "SOCKET_breath_origin"];   // race-specific, see ue5-socket-spec.md 6.2
+  const SOCKETS_KNOWN = SOCKETS_REQUIRED.concat(SOCKETS_OPTIONAL);
+  const isSocketNode = (o) => !!o && typeof o.name === "string" && o.name.startsWith(SOCKET_PREFIX);
+  const isPropNode = (o) => !!o && !!o.userData && o.userData.icdProp === true;
+  function hasSocketNodes(node, belowOnly) { let f = false; if (node) node.traverse((o) => { if (isSocketNode(o) && !(belowOnly && o === node)) f = true; }); return f; }
+  function indexSockets(node) { const map = {}; if (node) node.traverse((o) => { if (isSocketNode(o) && !map[o.name]) map[o.name] = o; }); return map; }   // first node of a name wins
+  function forEachBodyMesh(node, fn) { if (isSocketNode(node) || isPropNode(node)) return; if (node.isMesh) fn(node); for (let i = 0; i < node.children.length; i++) forEachBodyMesh(node.children[i], fn); }   // hero body only: never descends into a SOCKET_* subtree or a mounted prop
+  function disposeProp(obj, all) { obj.traverse((o) => { if (!all && !(o.userData && o.userData.icdOwned)) return; if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((q) => q.dispose()); }); }   // owned resources only, unless the caller hands the prop over (opts.dispose): cached prop geometry/materials are shared and stay alive
   // ---------- drop-in hero GLBs (ready-made, sourced models: one fused, textured mesh; no skeleton needed).
   // A key listed here replaces the procedural MPFB build. Idle life (breathing, head look-at, cape drift) is done in the vertex shader
   // from per-vertex weights computed at load, so any upright, front-facing (+Z) GLB drops in. Sources/licences: CREDITS-ASSETS.md.
@@ -272,7 +286,7 @@ export function makeCharStage(ctx) {
     if (L.skinHex) U.uSkinC.value.set(dr && L.hcolHex ? L.hcolHex : L.skinHex); if (L.hcolHex) U.uHairC.value.set(L.hcolHex); if (L.eyesHex) U.uEyeC.value.set(L.eyesHex);
     heroColorsOn = !!(L.skinHex || L.hcolHex || L.eyesHex); U.uMaskOn.value = U._ready && heroColorsOn ? 1 : 0; }
   function setupHero(key, race, g, cfg) {
-    const root = new THREE.Group(); const meshes = []; g.scene.updateMatrixWorld(true);
+    const root = new THREE.Group(); root.name = "ICD_Hero_" + key; const meshes = []; g.scene.updateMatrixWorld(true);
     g.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
     const box = new THREE.Box3(); const toF32 = (geo) => { for (const k of Object.keys(geo.attributes)) { const a = geo.attributes[k]; if (a.array instanceof Float32Array && !a.isInterleavedBufferAttribute) continue;
         const n = a.count, s = a.itemSize, f = new Float32Array(n * s), get = [a.getX, a.getY, a.getZ, a.getW];
@@ -284,7 +298,7 @@ export function makeCharStage(ctx) {
     const U = { uHead: { value: new THREE.Matrix3() }, uPivot: { value: new THREE.Vector3(0, neckY, 0.0) }, uBreath: { value: 0 }, uCape: { value: new THREE.Vector2() }, uCls: { value: new THREE.Color(1, 1, 1) }, uClsK: { value: 0 },
       uMask: { value: null }, uMaskOn: { value: 0 }, uSkinC: { value: new THREE.Color(1, 1, 1) }, uHairC: { value: new THREE.Color(1, 1, 1) }, uEyeC: { value: new THREE.Color(1, 1, 1) }, uRefL: { value: new THREE.Vector3(0.5, 0.5, 0.5) } };
     heroMask(key, U);
-    let hR = new THREE.Vector3(-1e9, 0, 0), hL = new THREE.Vector3(1e9, 0, 0);
+    let hR = new THREE.Vector3(-1e9, 0, 0), hL = new THREE.Vector3(1e9, 0, 0), bz = 1e9;   // bz: rearmost z of the torso band, used only by the legacy stow placement
     meshes.forEach((o) => { const geo = o.geometry; geo.translate(-cx, -box.min.y, -cz); geo.scale(s, s, s); geo.computeBoundingBox();
       const p = geo.attributes.position, n = p.count, aH = new Float32Array(n), aB = new Float32Array(n), aC = new Float32Array(n);
       const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -292,7 +306,7 @@ export function makeCharStage(ctx) {
         aH[i] = ss(neckY - 0.03, neckY + 0.07, y) * (1 - ss(0.13, 0.22, Math.abs(x)));
         aB[i] = ss(0.58 * Hh, 0.68 * Hh, y) * (1 - ss(0.76 * Hh, 0.82 * Hh, y));
         aC[i] = ss(0.0, -0.18, z) * ss(0.78 * Hh, 0.1 * Hh, y);
-        if (y > 0.3 * Hh && y < 0.62 * Hh) { if (-x > -hR.x || hR.x === -1e9) { if (hR.x === -1e9 || x < hR.x) hR.set(x, y, z); } if (hL.x === 1e9 || x > hL.x) hL.set(x, y, z); } }   // cape: behind the body, more toward the hem
+        if (y > 0.3 * Hh && y < 0.62 * Hh) { if (-x > -hR.x || hR.x === -1e9) { if (hR.x === -1e9 || x < hR.x) hR.set(x, y, z); } if (hL.x === 1e9 || x > hL.x) hL.set(x, y, z); } if (y > 0.35 * Hh && y < 0.62 * Hh && z < bz) bz = z; }   // cape: behind the body, more toward the hem
       geo.setAttribute("aHead", new THREE.BufferAttribute(aH, 1)); geo.setAttribute("aBreath", new THREE.BufferAttribute(aB, 1)); geo.setAttribute("aCape", new THREE.BufferAttribute(aC, 1));
       const src = o.material; const m = new THREE.MeshPhysicalMaterial({ map: src.map, normalMap: src.normalMap, roughnessMap: src.roughnessMap, metalnessMap: src.metalnessMap,
         roughness: src.roughness ?? 1, metalness: src.metalness ?? 1, emissiveMap: src.emissiveMap || null, emissive: src.emissive ? src.emissive.clone() : new THREE.Color(0), aoMap: src.aoMap || null,
@@ -307,7 +321,16 @@ export function makeCharStage(ctx) {
           .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.a = opacity;\n#ifdef USE_MAP\nif (uMaskOn > 0.5) { vec3 mk = texture2D(uMask, vMapUv).rgb; vec3 c0 = diffuseColor.rgb; float l = dot(c0, vec3(0.2126, 0.7152, 0.0722));\n  c0 = mix(c0, uSkinC * (l / max(uRefL.x, 0.01)), mk.r); c0 = mix(c0, uHairC * (l / max(uRefL.y, 0.01)), mk.g); c0 = mix(c0, uEyeC * (l / max(uRefL.z, 0.01)), mk.b * 0.0); /* eye recolour off until the eye mask stops catching brows */ diffuseColor.rgb = c0; }\n#endif\n{ vec3 cc = diffuseColor.rgb; float mx = max(cc.r, max(cc.g, cc.b)), mn = min(cc.r, min(cc.g, cc.b)); float sat = (mx - mn) / max(mx, 1e-3); float lum = dot(cc, vec3(0.299, 0.587, 0.114));\n  float k = uClsK * smoothstep(0.08, 0.45, vCls) * smoothstep(0.12, 0.35, sat + 0.15); diffuseColor.rgb = mix(cc, uCls * (lum * 2.4 + 0.02), k); }"); };
       m.customProgramCacheKey = () => "hero";
       const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; root.add(mesh); });
-    return { key, race, root, hero: true, heroU: U, cfg, mats: {}, hair: {}, beards: {}, horns: {}, skinMeshes: [], hairList: [], hairKeys: [], bones: {}, rest: {}, headY: neckY + 0.13, hand: { r: hR.clone(), l: hL.clone() }, gear: null, gearKey: null,
+    // WO-TECH-2: a rigged GLB carries bones and SOCKET_* empties (specs/ue5-hero-rig-socket-spec.md). The fused baked meshes above stay the visible body;
+    // the authored node tree is kept (same fit transform as the baked geometry: s * (v - c)) so props can ride real bones. Meshes are dropped from it,
+    // SOCKET_* empties are never removed or edited. A legacy 0-skin GLB has none, so rigWrap stays null and props use the explicit legacy placement.
+    let rigWrap = null;
+    if (hasSocketNodes(g.scene)) {
+      meshes.forEach((o) => { if (isSocketNode(o) || hasSocketNodes(o, true)) o.visible = false; else o.removeFromParent(); });
+      rigWrap = new THREE.Group(); rigWrap.name = "ICD_RigRoot"; rigWrap.scale.setScalar(s); rigWrap.position.set(-cx * s, -box.min.y * s, -cz * s); rigWrap.add(g.scene); root.add(rigWrap); rigWrap.updateMatrixWorld(true);
+    }
+    const sockets = indexSockets(rigWrap);
+    return { key, race, root, hero: true, heroU: U, cfg, mats: {}, hair: {}, beards: {}, horns: {}, skinMeshes: [], hairList: [], hairKeys: [], bones: {}, rest: {}, headY: neckY + 0.13, hand: { r: hR.clone(), l: hL.clone() }, gear: null, gearKey: null, sockets, rig: rigWrap, rigScale: rigWrap ? s : null, mounts: {}, gearMode: "hand", backZ: bz < 1e8 ? bz : -0.1 * Hh,
       look: { yaw: 0, pitch: 0, ty: 0, tp: 0, t: 1.5 }, eye: { y: 0, p: 0 }, blinkT: 3, blink: 0 };
   }
   const _hm = new THREE.Matrix4(), _he = new THREE.Euler();
@@ -399,19 +422,77 @@ export function makeCharStage(ctx) {
       const w = new THREE.Group(); w.add(o); w.updateMatrixWorld(true); const b2 = new THREE.Box3().setFromObject(w); o.position.sub(new THREE.Vector3((b2.min.x + b2.max.x) / 2, b2.min.y, (b2.min.z + b2.max.z) / 2));
       w.traverse((q) => { if (q.isMesh) { q.castShadow = true; } }); res({ obj: w, len: b2.max.y - b2.min.y }); }, undefined, (e) => { window.__propErr = String(e); rej(e); })));
   }
+  // class gear -> sockets: [hand socket, stowed socket]. Melee sits in the right hand and on the left hip (the right hip holds the belt pouch, D17), the bow rides the
+  // left hand and the back sling, the staff rides the right hand and the back. (Dragons have no SOCKET_stow_bow_back, so a Dragon bow stow falls back to legacy.)
+  const GEAR_SOCKETS = { axe: ["SOCKET_grip_r", "SOCKET_stow_sword_hip_l"], hatchet: ["SOCKET_grip_r", "SOCKET_stow_sword_hip_l"], bow: ["SOCKET_grip_l", "SOCKET_stow_bow_back"], staff: ["SOCKET_grip_r", "SOCKET_stow_staff_back"] };
+  const GEAR_REAL_LEN = { axe: 0.75, hatchet: 0.5, staff: 1.7 };   // metres in socket mode: props keep real size, never scale per race [INVENTED placeholders until real props are authored]
+  const GEAR_GRIP = { axe: 0.35, hatchet: 0.35, staff: 0.45, bow: 0 };   // grip point as a fraction of the prop's length from its base [INVENTED placeholders]
+  const CLASS_GEAR_SLOT = "class-gear";
+  let gearWanted = "hand";   // stage-wide: "hand" (drawn) or "stow" (on armour)
+  const _gzAxis = new THREE.Vector3(0, 0, 1), _gyAxis = new THREE.Vector3(0, 1, 0);
+  function unmountProp(slot, opts) {
+    const m = (opts && opts.hero) || cur; const rec = m && m.mounts && m.mounts[slot]; if (!rec) return false;
+    rec.obj.removeFromParent(); disposeProp(rec.obj, rec.dispose); delete m.mounts[slot]; if (m.gear === rec.obj) m.gear = null; return true;   // the SOCKET_* empty it hung from is untouched
+  }
+  // Mount (or re-mount) a prop. socketName exists on the hero -> child of that socket, identity transform (mode "socket").
+  // Otherwise -> the explicit legacy placement (mode "legacy-fallback"): child of the hero root, positioned by opts.legacy(prop, hero, rec).
+  // opts: { hero, slot, kind, stowed, dispose, legacy(prop, hero, rec), socketFrame(prop, hero, rec) }. socketFrame may only touch the prop's children (asset-frame adapter), never the mounted node itself.
+  function mountProp(prop, socketName, opts) {
+    opts = opts || {}; const m = opts.hero || cur; if (!m || !m.hero || !m.root || !prop) return null;
+    const slot = opts.slot || prop.name || "prop", prev = m.mounts[slot]; if (prev && prev.obj !== prop) unmountProp(slot, { hero: m });
+    const sock = (socketName && m.sockets && m.sockets[socketName]) || null;
+    const rec = { slot, kind: opts.kind || null, obj: prop, requestedSocket: socketName || null, socketName: null, stowed: !!opts.stowed, dispose: !!opts.dispose, mode: null, reason: null, legacy: opts.legacy || null, socketFrame: opts.socketFrame || null };
+    prop.userData.icdProp = true; prop.userData.icdSlot = slot; prop.removeFromParent();
+    prop.position.set(0, 0, 0); prop.quaternion.identity(); prop.scale.set(1, 1, 1);
+    if (sock) { sock.add(prop); rec.mode = "socket"; rec.socketName = sock.name; if (rec.socketFrame) rec.socketFrame(prop, m, rec); }
+    else { m.root.add(prop); rec.mode = "legacy-fallback"; rec.reason = Object.keys(m.sockets || {}).length ? "socket-missing" : "no-sockets"; if (rec.legacy) rec.legacy(prop, m, rec); }
+    m.mounts[slot] = rec; if (slot === CLASS_GEAR_SLOT) m.gear = prop; prop.updateMatrixWorld(true);
+    return rec;
+  }
+  function buildClassGear(m, kind, p, tipColor) {
+    const H = m.cfg.height, holder = new THREE.Group(), adapter = new THREE.Group(), clone = p.obj.clone(true); holder.name = "CLASSGEAR_" + kind; adapter.name = "frame"; adapter.add(clone); holder.add(adapter);
+    const legacyLen = kind === "staff" ? H * 0.9 : kind === "axe" ? H * 0.42 : kind === "hatchet" ? H * 0.3 : 1;
+    let orb = null;
+    if (kind === "staff") { orb = new THREE.Mesh(new THREE.SphereGeometry(0.055, 24, 16), new THREE.MeshStandardMaterial({ color: 0x111111, emissive: new THREE.Color(tipColor).multiplyScalar(6), roughness: 0.2 })); orb.userData.icdOwned = true; adapter.add(orb); }
+    const fit = (k) => { adapter.scale.setScalar(k); if (orb) { orb.position.set(0, (p.len || 1) + 0.02 / k, 0); orb.scale.setScalar(1 / k); } };   // orb keeps a constant world size whatever the prop scale
+    const legacy = (prop, mm, rec) => {   // explicit legacy placement: byte-for-byte the old floating rule for the hand, a simple height-fraction rule for stow
+      fit(p.len ? legacyLen / p.len : 1); adapter.position.set(0, 0, 0); adapter.quaternion.identity();
+      if (!rec.stowed) { const hr = mm.hand.l; prop.position.set(hr.x + 0.05, kind === "staff" ? 0.0 : Math.max(0, hr.y - legacyLen * 0.35), hr.z + 0.06); prop.rotation.y = kind === "bow" ? Math.PI / 2 : 0; }
+      else if (kind === "axe" || kind === "hatchet") { prop.position.set(0.09 * H, 0.5 * H - legacyLen * 0.65, 0.02 * H); prop.rotation.z = -0.2; }   // left hip [INVENTED placeholder, not checked on screen]
+      else { prop.position.set(0, kind === "staff" ? 0.06 * H : 0.28 * H, mm.backZ - 0.05); prop.rotation.z = kind === "staff" ? -0.35 : 0; prop.rotation.y = kind === "bow" ? Math.PI / 2 : 0; }   // across the back [INVENTED placeholder, not checked on screen]
+    };
+    const socketFrame = () => {   // today's props are modelled tip +Y; the socket frame wants tip +X and the working face +Z, origin at the grip. This adapter goes away when props are authored to the contract.
+      const len = GEAR_REAL_LEN[kind], k = p.len && len ? len / p.len : 1; fit(k);
+      adapter.quaternion.setFromAxisAngle(_gzAxis, -Math.PI / 2); if (kind === "bow") adapter.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(_gyAxis, Math.PI));   // bow belly is modelled toward -Z
+      const grip = kind === "bow" ? 0.62 : GEAR_GRIP[kind] * (p.len || 1); adapter.position.set(-grip * k, 0, 0);
+    };
+    return { holder, legacy, socketFrame };
+  }
+  function mountClassGear(m, kind, b, mode) {
+    const stowed = mode === "stow", sk = GEAR_SOCKETS[kind];
+    const rec = mountProp(b.holder, stowed ? sk[1] : sk[0], { hero: m, slot: CLASS_GEAR_SLOT, kind, stowed, legacy: b.legacy, socketFrame: b.socketFrame }); m.gearMode = mode; return rec;
+  }
+  function syncGearMode(m) {   // move the class prop between hand and stow when the stage-wide mode changed
+    const rec = m && m.mounts && m.mounts[CLASS_GEAR_SLOT], stowed = gearWanted === "stow"; if (!rec) { if (m) m.gearMode = gearWanted; return; } if (rec.stowed === stowed) return;
+    const sk = GEAR_SOCKETS[rec.kind]; mountProp(rec.obj, stowed ? sk[1] : sk[0], { hero: m, slot: CLASS_GEAR_SLOT, kind: rec.kind, stowed, legacy: rec.legacy, socketFrame: rec.socketFrame }); m.gearMode = gearWanted;
+  }
+  function setGearMode(mode) { gearWanted = mode === "stow" ? "stow" : "hand"; if (cur && cur.hero) syncGearMode(cur); return gearWanted; }
+  function clearGear(m) { m = m || cur; if (!m || !m.hero) return 0; let n = 0; Object.keys(m.mounts).forEach((s) => { if (unmountProp(s, { hero: m })) n++; }); m.gearKey = null; m.gear = null; return n; }
+  const isIdentityLocal = (o) => o.position.lengthSq() === 0 && o.scale.x === 1 && o.scale.y === 1 && o.scale.z === 1 && o.quaternion.x === 0 && o.quaternion.y === 0 && o.quaternion.z === 0 && o.quaternion.w === 1;
+  function getSocketDebugState(m) {
+    m = m || cur; if (!m || !m.hero) return null; const found = Object.keys(m.sockets).sort();
+    return { key: m.key, hasRig: !!m.rig, rigScale: m.rigScale, rigScaleOk: m.rigScale === null ? null : Math.abs(m.rigScale - 1) <= 0.005, gearMode: gearWanted, sockets: found, missingRequired: SOCKETS_REQUIRED.filter((n) => !m.sockets[n]), unknownSockets: found.filter((n) => SOCKETS_KNOWN.indexOf(n) < 0),
+      mounts: Object.keys(m.mounts).map((s) => { const r = m.mounts[s], par = r.obj.parent; return { slot: s, kind: r.kind, mode: r.mode, socketName: r.socketName, requestedSocket: r.requestedSocket, stowed: r.stowed, parent: par ? (par.name || "(unnamed)") : null, identity: r.mode === "socket" ? isIdentityLocal(r.obj) : null, reason: r.reason }; }) };
+  }
   function applyClass(m) {
     if (!m || !m.hero) return; const cls = look && look.cls, d = CLS[cls];
     m.heroU.uClsK.value = d ? 0.85 : 0;
     const glow = m.race === "tiefling" || (d && d[1] === "staff");   // glow gate: only tieflings and mage classes may show source emissive
-    m.root.traverse((o) => { if (o.isMesh && o.material && o.material.emissiveMap !== undefined && o !== m.gear) o.material.emissiveIntensity = glow ? 1 : 0; }); if (d) m.heroU.uCls.value.set(d[0]).convertSRGBToLinear();
-    const kind = d ? d[1] : null; if (m.gearKey === kind) return; m.gearKey = kind;
-    if (m.gear) { m.root.remove(m.gear); m.gear = null; } if (!kind) return;
-    loadProp(kind).then((p) => { if (m.gearKey !== kind) return; const g = p.obj.clone(true), H = m.cfg.height;
-      const want = kind === "staff" ? H * 0.9 : kind === "axe" ? H * 0.42 : kind === "hatchet" ? H * 0.3 : 1; if (p.len) g.scale.setScalar(want / p.len);
-      const hr = m.hand.l; g.position.set(hr.x + 0.05, kind === "staff" ? 0.0 : Math.max(0, hr.y - want * 0.35), hr.z + 0.06); g.rotation.y = kind === "bow" ? Math.PI / 2 : 0;
-      if (kind === "staff") { const orb = new THREE.Mesh(new THREE.SphereGeometry(0.055, 24, 16), new THREE.MeshStandardMaterial({ color: 0x111111, emissive: new THREE.Color(d[0]).multiplyScalar(6), roughness: 0.2 }));
-        orb.position.set(0, want / g.scale.y + 0.02 / g.scale.y, 0); orb.scale.setScalar(1 / g.scale.y); g.add(orb); }
-      m.gear = g; m.root.add(g); });
+    forEachBodyMesh(m.root, (o) => { if (o.material && o.material.emissiveMap !== undefined) o.material.emissiveIntensity = glow ? 1 : 0; });   // body only: socketed and legacy props (and their own emissive, e.g. the staff orb) are never touched
+    if (d) m.heroU.uCls.value.set(d[0]).convertSRGBToLinear();
+    const kind = d ? d[1] : null; if (m.gearKey === kind) { syncGearMode(m); return; } m.gearKey = kind;
+    unmountProp(CLASS_GEAR_SLOT, { hero: m }); if (!kind) return;
+    loadProp(kind).then((p) => { if (m.gearKey !== kind) return; mountClassGear(m, kind, buildClassGear(m, kind, p, d[0]), gearWanted); });
   }
   let fade = null;
   function setAlpha(m, a) { m.root.traverse((o) => { if (!o.material) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach((q) => {
@@ -517,6 +598,9 @@ export function makeCharStage(ctx) {
     speak(sec) { speakT = sec; },
     lights() { let n = 0; scene.traverse((o) => { if (o.isLight && o.visible && o.intensity > 0) n++; }); return n; },
     isHero() { return !!(cur && cur.hero); },
-    debug() { const b = new THREE.Box3().setFromObject(root); const gb = cur && cur.gear ? new THREE.Box3().setFromObject(cur.gear) : null; return { key: cur && cur.key, gearKey: cur && cur.gearKey, gear: gb ? [gb.min.toArray().map((v) => +v.toFixed(2)), gb.max.toArray().map((v) => +v.toFixed(2))] : null, hand: cur && cur.hand ? cur.hand.r.toArray().map((v) => +v.toFixed(2)) : null, propErr: window.__propErr || null, cam: camera.position.toArray().map((v) => +v.toFixed(2)), frameMode, zoom, time: timeMode, box: [b.min.toArray().map((v) => +v.toFixed(2)), b.max.toArray().map((v) => +v.toFixed(2))] }; },
+    // WO-TECH-2 bone-socket gear API (see the socket block above)
+    mountProp, unmountProp, clearGear, setGearMode, getGearMode() { return gearWanted; }, stowClassGear() { return setGearMode("stow"); }, drawClassGear() { return setGearMode("hand"); },
+    getSocketDebugState, listSockets() { return { required: SOCKETS_REQUIRED.slice(), optional: SOCKETS_OPTIONAL.slice() }; },
+    debug() { const b = new THREE.Box3().setFromObject(root); const gb = cur && cur.gear ? new THREE.Box3().setFromObject(cur.gear) : null; return { key: cur && cur.key, gearKey: cur && cur.gearKey, gear: gb ? [gb.min.toArray().map((v) => +v.toFixed(2)), gb.max.toArray().map((v) => +v.toFixed(2))] : null, hand: cur && cur.hand ? cur.hand.r.toArray().map((v) => +v.toFixed(2)) : null, socket: getSocketDebugState(), propErr: window.__propErr || null, cam: camera.position.toArray().map((v) => +v.toFixed(2)), frameMode, zoom, time: timeMode, box: [b.min.toArray().map((v) => +v.toFixed(2)), b.max.toArray().map((v) => +v.toFixed(2))] }; },
   };
 }
