@@ -11,7 +11,7 @@ var SPLIT={cls:1,quiz:1,stats:1,realm:1};   /* portrait: text-heavy steps put th
 var A=function(){return window.__app;};
 var st=function(){return A().st;};
 var app=document.getElementById("app");
-var ui={left:null,right:null,hl:{},cat:"face",tip:null,done:{},mounted:false,thumbs:{},qsel:null};
+var ui={left:null,right:null,hl:{},cat:"face",tip:null,done:{},mounted:false,thumbs:{},qsel:null,wasWide:null};   /* wasWide: layout (wide()) the creator was last rendered in */
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function wide(){return innerWidth>=820||(innerWidth>=560&&innerWidth/innerHeight>1.3);}   /* landscape 3-column layout on any wide phone (S24 Chrome tab is ~870x380) */
 /* ---------- icons (in-house SVG) */
@@ -158,6 +158,7 @@ function render(name){var s=st();closeTip();if(name==="race"&&!s.race){s.race="h
  var ok=name==="race"?!!s.race:name==="cls"?!!s.cls:name==="quiz"?s.ans[s.qi]!=null:name==="realm"?!!s.realm:true;
  var lbl=name==="quiz"?(s.qi<7?"Next question":"Finish questions"):name==="realm"?"Choose kingdom":"Confirm";
  var ws=wide(),lsh=ui.left==null?(!ws&&name!=="look"):ui.left,rsh=ui.right==null?false:ui.right;if(!ws&&name==="look")lsh=false;
+ ui.wasWide=ws;
  if(!ui.mounted||!document.getElementById("c3d")){app.innerHTML='<div class="cc" id="cc"><div class="cc-3d" id="c3d"><div class="cc-ld" id="cld">Loading character\u2026</div></div><div class="cc-ui" id="ccui"></div></div>';ui.mounted=true;mount3d();}
  var S=S3(),night=S&&S.char.time&&S.char.time()==="night";
  var CU=document.getElementById("ccui");var split=!ws&&SPLIT[name];CU.className="cc-ui st-"+name+(split?" split":"")+(name==="look"?" is-look":"")+(rsh&&!ws?" pt-shut":"");CU.innerHTML='<header class="cc-top">'+stepBar(name)+'</header>'
@@ -171,7 +172,7 @@ function render(name){var s=st();closeTip();if(name==="race"&&!s.race){s.race="h
  refresh3d();requestAnimationFrame(insets);
  var S2=S3();if(S2)S2.char.frame(name==="look"&&(ui.cat==="face"||ui.cat==="hair"||ui.cat==="beard"||ui.cat==="eyes"||ui.cat==="scars"||ui.cat==="tattoo"||ui.cat==="horns")?"face":"body");}
 function rerender(){var r=document.querySelector(".cc-right .cc-scroll"),y=r?r.scrollTop:0;render(st().screen);r=document.querySelector(".cc-right .cc-scroll");if(r)r.scrollTop=y;}
-function leave(){closeTip();ui.mounted=false;}
+function leave(){closeTip();ui.mounted=false;ui.wasWide=null;}
 /* ---------- flow */
 function go(name){var s=st();A().show(name);}
 function confirm(){var s=st(),n=s.screen;ui.done[n]=1;
@@ -211,6 +212,17 @@ document.addEventListener("click",function(e){var t=e.target.closest("[data-c]")
 var slT=null;
 document.addEventListener("input",function(e){var t=e.target;if(t.id==="ccname"){st().name=t.value.slice(0,20);return;}
  if(t.dataset&&t.dataset.cs){var l=look(),k=t.dataset.cs,val=+t.value;if(k.indexOf("adj.")===0)l.adj[k.slice(4)]=val;else l[k]=val;var S=S3();if(S)S.char.setLook(params());clearTimeout(slT);slT=setTimeout(queueThumbs,400);}});
-addEventListener("resize",function(){if(document.getElementById("cc"))requestAnimationFrame(insets);});
+/* rotation / resize: coalesce bursts of resize + orientationchange into one check per frame.
+   If the layout flips portrait<->landscape while the creator is up, drop the per-orientation drawer state
+   (portrait drawers vs landscape columns) and rebuild #cc so .cc-tab.l / .cc-left / .cc-right match the new layout.
+   Any other resize only re-fits the 3D camera insets, as before. */
+var rzF=0;
+function onResize(){if(rzF)return;rzF=requestAnimationFrame(function(){rzF=0;
+ if(!ui.mounted||!document.getElementById("cc"))return;
+ var ws=wide();
+ if(ui.wasWide!=null&&ws!==ui.wasWide){ui.left=null;ui.right=null;rerender();}
+ else insets();});}
+addEventListener("resize",onResize);
+addEventListener("orientationchange",onResize);
 window.Create={has:function(n){return !!HAS[n];},render:render,leave:leave,ui:ui,params:params};
 })();
