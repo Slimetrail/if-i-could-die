@@ -80,8 +80,8 @@ R.cls=function(){
  var groups=["Warrior","Rogue","Archer","Mage"],h="";
  groups.forEach(function(g){var cs=E.CLASSES.filter(function(c){return c[0]===g;});
   if(g==="Mage"&&st.race==="dwarf"){h+='<div class="grp"><h4>Mage</h4><div class="detail" style="margin:0"><p style="margin:0">Dwarfs have no magic, so no Mage class is open to them.</p></div></div>';return;}
-  h+='<div class="grp"><h4>'+g+'</h4><div class="cls">'+cs.map(function(c){return '<button class="card'+(st.cls===c[1]?" sel":"")+'" data-act="cls" data-v="'+c[1]+'"><b>'+c[1]+'</b><span class="chip up">+1 '+c[2]+'</span></button>';}).join("")+'</div></div>';});
- return '<div class="scr">'+stepHdr(1,"Choose your class",true)+'<div class="body"><p class="lede">Your class adds one point to one stat.</p>'+h
+  h+='<div class="grp"><h4>'+g+'</h4><div class="cls">'+cs.map(function(c){return '<button class="card'+(st.cls===c[1]?" sel":"")+'" data-act="cls" data-v="'+c[1]+'"><b>'+c[1]+'</b></button>';}).join("")+'</div></div>';});
+ return '<div class="scr">'+stepHdr(1,"Choose your class",true)+'<div class="body">'+h
  +(st.race==="dragon"?'<div class="note">PLACEHOLDER: whether a Dragon can be a Mage is still open. Mage classes are shown for Dragons for now.</div>':"")+'</div>'
  +bar('<button class="btn pri'+(st.cls?"":" dis")+'" data-act="next" '+(st.cls?"":"disabled")+'>Continue</button>')+'</div>';};
 R.quiz=function(){

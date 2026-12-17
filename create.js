@@ -31,7 +31,7 @@ var IC={up:'<path d="M6 15l6-6 6 6"/>',down:'<path d="M6 9l6 6 6-6"/>',
  menu:'<path d="M4 7h16M4 12h16M4 17h16"/>', close:'<path d="M6 6l12 12M18 6L6 18"/>',
  STR:'<path d="M4 14l4-4 3 3 6-6 3 3-9 9z"/>',DEX:'<path d="M4 20L20 4M14 4h6v6"/>',STA:'<path d="M3 12h4l2-5 4 10 2-5h6"/>',CON:'<path d="M12 3l8 3v6q0 6-8 9-8-3-8-9V6z"/>',
  WIS:'<path d="M2 12q10-9 20 0-10 9-20 0z"/><circle cx="12" cy="12" r="2"/>',INT:'<path d="M9 3h6l3 6-6 12L6 9z"/>',CHA:'<path d="M12 20s-8-5-8-11a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z"/>',
- kingdom:'<path d="M4 20V9l4 3 4-6 4 6 4-3v11z"/>',sword:'<path d="M14 4h6v6L9 21l-3-3zM5 15l4 4"/>',book:'<path d="M4 4h7v16H4zM13 4h7v16h-7z"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/>'};
+ kingdom:'<path d="M4 20V9l4 3 4-6 4 6 4-3v11z"/>',bow:'<path d="M7 3q11 9 0 18"/><path d="M7 3v18"/><path d="M3 12h16M16 9l3 3-3 3"/>',sword:'<path d="M14 4h6v6L9 21l-3-3zM5 15l4 4"/>',book:'<path d="M4 4h7v16H4zM13 4h7v16h-7z"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/>'};
 function ic(n,cls){return '<svg class="ic '+(cls||"")+'" viewBox="0 0 24 24" aria-hidden="true">'+(IC[n]||IC.info)+'</svg>';}
 /* ---------- data helpers */
 var RACEFACT={human:"Humans are the baseline: no stat changes.",dwarf:"Dwarfs always rule a kingdom. They have no magic.",tiefling:"Tieflings trade Strength and Constitution for Charisma.",elf:"Elves are quick and wise but less strong.",dragon:"Dragon stat changes are not decided yet.",orc:"Orcs are very strong and tough, less wise and clever."};
@@ -88,13 +88,14 @@ function card(icon,title,sub,text,cls){return '<button class="cc-card '+(cls||""
 /* ---------- panels */
 function stepBar(cur){var s=st(),ci=STEPS.findIndex(function(x){return x[0]===cur;});
  return '<nav class="cc-steps glass" aria-label="Creation steps">'+STEPS.map(function(x,i){var done=ui.done[x[0]]&&i!==ci,can=done||i<ci;return '<button class="cc-step'+(i===ci?" cur":"")+(done?" done":"")+'" data-c="goto" data-v="'+x[0]+'"'+(can?"":" disabled")+' aria-current="'+(i===ci?"step":"false")+'"><i>'+(i+1)+'</i><span class="lg">'+x[1]+'</span><span class="sh" aria-hidden="true">'+(SHORT[x[0]]||x[1])+'</span></button>';}).join("")+'</nav>';}
-function summary(){var s=st(),rows=statRows(),hide=s.screen==="quiz",m=s.race?E.RACE_MOD[s.race]:[0,0,0,0,0,0,0],c=s.cls?E.CLASSES.filter(function(x){return x[1]===s.cls;})[0]:null;
+function summary(){var s=st(),rows=statRows(),hide=s.screen==="quiz",nost=s.screen==="cls",   /* WO-TECH-1: no abilities block while picking a class */
+ m=s.race?E.RACE_MOD[s.race]:[0,0,0,0,0,0,0],c=s.cls?E.CLASSES.filter(function(x){return x[1]===s.cls;})[0]:null;
  var grid=E.STATS.map(function(k,i){var v;if(hide)v="?";else if(rows)v=rows[i].total;else{var d=m[i]+(c&&c[2]===k?1:0);v=d?(d>0?"+"+d:"\u2212"+Math.abs(d)):"\u2013";}
   return '<button class="cc-ab" data-c="tip" data-t="'+E.STAT_NAMES[k]+'" data-x="'+esc(STATTXT[k])+'" data-i="'+k+'"><small>'+k+'</small><b>'+v+'</b></button>';}).join("");
  return '<div class="cc-sum"><div class="cc-crest">'+(s.race&&Art&&Art.shield?Art.shield(s.race):"")+'</div><h2>'+esc(s.name||"Unnamed")+'</h2>'
  +'<dl><dt>Race</dt><dd>'+(s.race?A().RSING[s.race]+" \u00b7 "+(s.sex==="m"?"Male":"Female"):"Not chosen")+'</dd><dt>Class</dt><dd>'+(s.cls?esc(s.cls):"Not chosen")+'</dd>'
- +'<dt>Kingdom</dt><dd>'+(s.realm?"Kingdom of the "+A().RNAME[s.realm]:"Not chosen")+'</dd></dl><h3>Abilities</h3><div class="cc-grid">'+grid+'</div>'
- +(hide?'<p class="cc-note">Scores stay hidden until you finish the questions.</p>':(!rows?'<p class="cc-note">Your answers set the base scores.</p>':''))+'</div>';}
+ +'<dt>Kingdom</dt><dd>'+(s.realm?"Kingdom of the "+A().RNAME[s.realm]:"Not chosen")+'</dd></dl>'+(nost?'':'<h3>Abilities</h3><div class="cc-grid">'+grid+'</div>'
+ +(hide?'<p class="cc-note">Scores stay hidden until you finish the questions.</p>':(!rows?'<p class="cc-note">Your answers set the base scores.</p>':'')))+'</div>';}
 function optList(items,sel,act){return '<div class="cc-opts" role="listbox">'+items.map(function(it){return '<button role="option" class="cc-opt'+(it[0]===sel?" sel":"")+(it[3]?" off":"")+'" data-c="'+act+'" data-v="'+esc(it[0])+'"'+(it[3]?" disabled":"")+' aria-selected="'+(it[0]===sel)+'">'+(it[2]||"")+'<span>'+esc(it[1])+'</span></button>';}).join("")+'</div>';}
 function rightRace(){var s=st(),sel=s.race||"human";if(!s.race){s.race=sel;}var K=D.K[sel],m=E.RACE_MOD[sel],cards="";
  E.STATS.forEach(function(k,i){if(m[i])cards+=card(k,E.STAT_NAMES[k]+" "+(m[i]>0?"+":"\u2212")+Math.abs(m[i]),"Race bonus","Your race "+(m[i]>0?"adds ":"takes ")+Math.abs(m[i])+" "+(m[i]>0?"to ":"from ")+E.STAT_NAMES[k]+".",m[i]>0?"up":"dn");});
@@ -106,8 +107,8 @@ function rightRace(){var s=st(),sel=s.race||"human";if(!s.race){s.race=sel;}var 
  +'<div class="cc-desc"><h4>'+A().RNAME[sel]+'</h4><p>'+esc(K.blurb)+'</p></div><div class="cc-cards">'+cards+'</div>';}
 function rightClass(){var s=st(),h='<h3 class="cc-h">Choose your class</h3>',sel=s.cls;
  ["Warrior","Rogue","Archer","Mage"].forEach(function(g){var cs=E.CLASSES.filter(function(c){return c[0]===g;}),dis=g==="Mage"&&s.race==="dwarf";
-  h+='<div class="cc-grp"><h4>'+ic(g==="Mage"?"book":g==="Archer"?"DEX":g==="Rogue"?"eyes":"sword")+g+'</h4>'+optList(cs.map(function(c){return [c[1],c[1]+"  \u00b7  +1 "+c[2],"",dis];}),sel,"cls")+(dis?'<p class="cc-note">Dwarfs have no magic.</p>':"")+'</div>';});
- if(sel){var c=E.CLASSES.filter(function(x){return x[1]===sel;})[0];h+='<div class="cc-desc"><h4>'+esc(sel)+'</h4><p>'+esc(CLASSTXT[sel]+" "+GROUPTXT[c[0]])+'</p></div><div class="cc-cards">'+card(c[2],E.STAT_NAMES[c[2]]+" +1","Class bonus","Your class adds one point to "+E.STAT_NAMES[c[2]]+".","up")+card(c[0]==="Mage"?"book":"sword",c[0],"Class group",GROUPTXT[c[0]])+'</div>';}
+  h+='<div class="cc-grp"><h4>'+ic(g==="Mage"?"book":g==="Archer"?"bow":g==="Rogue"?"eyes":"sword")+g+'</h4>'+optList(cs.map(function(c){return [c[1],c[1],"",dis];}),sel,"cls")+(dis?'<p class="cc-note">Dwarfs have no magic.</p>':"")+'</div>';});
+ if(sel){var c=E.CLASSES.filter(function(x){return x[1]===sel;})[0];h+='<div class="cc-desc"><h4>'+esc(sel)+'</h4><p>'+esc(CLASSTXT[sel]+" "+GROUPTXT[c[0]])+'</p></div><div class="cc-cards">'+card(c[0]==="Mage"?"book":c[0]==="Archer"?"bow":c[0]==="Rogue"?"eyes":"sword",c[0],"Class group",GROUPTXT[c[0]])+'</div>';}
  return h;}
 function rightBegin(){var s=st(),A0=A(),S=A0.stats(),c=s.cls?E.CLASSES.filter(function(x){return x[1]===s.cls;})[0]:null;
  return '<h3 class="cc-h">Ready to begin</h3><div class="cc-ready"><b class="nm">'+esc(s.name||"Nameless")+'</b>'
