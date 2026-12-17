@@ -446,6 +446,7 @@ export function makeCharStage(ctx) {
     prop.position.set(0, 0, 0); prop.quaternion.identity(); prop.scale.set(1, 1, 1);
     if (sock) { sock.add(prop); rec.mode = "socket"; rec.socketName = sock.name; if (rec.socketFrame) rec.socketFrame(prop, m, rec); }
     else { m.root.add(prop); rec.mode = "legacy-fallback"; rec.reason = Object.keys(m.sockets || {}).length ? "socket-missing" : "no-sockets"; if (rec.legacy) rec.legacy(prop, m, rec); }
+    Object.keys(m.mounts).forEach((k) => { if (k !== slot && m.mounts[k].obj === prop) { delete m.mounts[k]; if (k === CLASS_GEAR_SLOT && m.gear === prop) { m.gear = null; m.gearKey = null; } } });   // same prop moved to a new slot: drop its old slot key (no dispose); a vacated class-gear slot is refilled by the next applyClass
     m.mounts[slot] = rec; if (slot === CLASS_GEAR_SLOT) m.gear = prop; prop.updateMatrixWorld(true);
     return rec;
   }
@@ -490,9 +491,10 @@ export function makeCharStage(ctx) {
     const glow = m.race === "tiefling" || (d && d[1] === "staff");   // glow gate: only tieflings and mage classes may show source emissive
     forEachBodyMesh(m.root, (o) => { if (o.material && o.material.emissiveMap !== undefined) o.material.emissiveIntensity = glow ? 1 : 0; });   // body only: socketed and legacy props (and their own emissive, e.g. the staff orb) are never touched
     if (d) m.heroU.uCls.value.set(d[0]).convertSRGBToLinear();
-    const kind = d ? d[1] : null; if (m.gearKey === kind) { syncGearMode(m); return; } m.gearKey = kind;
+    const kind = d ? d[1] : null, gearKey = kind === "staff" ? kind + ":" + d[0] : kind;   // staff key carries the class colour, so a Mage-to-Mage switch rebuilds the orb in the new colour; the same class again stays a no-op
+    if (m.gearKey === gearKey) { syncGearMode(m); return; } m.gearKey = gearKey;
     unmountProp(CLASS_GEAR_SLOT, { hero: m }); if (!kind) return;
-    loadProp(kind).then((p) => { if (m.gearKey !== kind) return; mountClassGear(m, kind, buildClassGear(m, kind, p, d[0]), gearWanted); });
+    loadProp(kind).then((p) => { if (m.gearKey !== gearKey) return; mountClassGear(m, kind, buildClassGear(m, kind, p, d[0]), gearWanted); });
   }
   let fade = null;
   function setAlpha(m, a) { m.root.traverse((o) => { if (!o.material) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach((q) => {
