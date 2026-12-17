@@ -1,10 +1,20 @@
 // Build 3 character creator stage (b3-chars): MPFB characters on a natural rock ledge in a bright outdoor vista.
 // Everything here is in-house code; textures are Poly Haven CC0 (tex3/*.ktx2, hdri/) plus in-house tex3/strands.png and engraved steel.
+import { makeReactionController } from "./reactctl.js?v=1";
+
 export function makeCharStage(ctx) {
   const { THREE, renderer, gltf, ktxTex, makeComposer, clock, RGBELoader, pmrem } = ctx;
   const hex = (h) => new THREE.Color(h);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 3000);
+  // ---------- quiz reaction clips QR01..QR21 (WO-TECH-3): mixer over the loaded GLB's clips, safe state-only no-op when it has none (every GLB today).
+  // Table and numbers: quizreact.js (window.QuizReact) from assets/hero/anim/quiz-reactions-spec.md; playback rules: reactctl.js.
+  const QRT = window.QuizReact, reactCtl = QRT ? makeReactionController(THREE, QRT) : null;
+  let reactModel = null, reactUser = false;
+  const animOf = (g) => ({ root: g.scene, clips: g.animations || [] });
+  function bindReact(m) { if (!reactCtl || reactModel === m) return; reactModel = m; reactCtl.bind(m && m.anim ? m.anim.root : null, m && m.anim ? m.anim.clips : []); }
+  if (reactCtl) try { if (typeof matchMedia === "function") { const mq = matchMedia("(prefers-reduced-motion: reduce)"); reactCtl.setReducedMotion(mq.matches ? "reduce" : "off");
+    const on = () => { if (!reactUser) reactCtl.setReducedMotion(mq.matches ? "reduce" : "off"); }; if (mq.addEventListener) mq.addEventListener("change", on); } } catch (e) { /* no media query support: reactions stay on */ }
   const FOGDAY = hex("#d9c7a6"), FOGNIGHT = hex("#1b2436");
   scene.fog = new THREE.FogExp2(FOGDAY.clone(), 0.0042);
   // ---------- tiny value noise
@@ -345,8 +355,8 @@ export function makeCharStage(ctx) {
   }
   function load(race, sex) { const key = race + "_" + (sex || "m"); if (models[key]) return Promise.resolve(models[key]); if (loading[key]) return loading[key];
     const hc = HERO[key];
-    if (hc) return (loading[key] = new Promise((res, rej) => gltf.load(hc.url, (g) => { models[key] = setupHero(key, race, g, hc); res(models[key]); }, undefined, (e) => { window.__propErr = String(e); rej(e); })));
-    return (loading[key] = new Promise((res, rej) => gltf.load("models/chars/" + key + ".glb", (g) => { models[key] = setupModel(key, race, g); res(models[key]); }, undefined, (e) => { window.__propErr = String(e); rej(e); }))); }
+    if (hc) return (loading[key] = new Promise((res, rej) => gltf.load(hc.url, (g) => { models[key] = setupHero(key, race, g, hc); models[key].anim = animOf(g); res(models[key]); }, undefined, (e) => { window.__propErr = String(e); rej(e); })));
+    return (loading[key] = new Promise((res, rej) => gltf.load("models/chars/" + key + ".glb", (g) => { models[key] = setupModel(key, race, g); models[key].anim = animOf(g); res(models[key]); }, undefined, (e) => { window.__propErr = String(e); rej(e); }))); }
   // ---------- face landmarks -> skin UV (for painting scars and tattoos onto the face)
   function landmarkUV(m) { if (m.lmk) return m.lmk; const sk = m.skinMeshes[0]; if (!sk) return null;
     const eL = bone(m, "eye.L"), eR = bone(m, "eye.R"); if (!eL || !eR) return null;
@@ -499,13 +509,13 @@ export function makeCharStage(ctx) {
   let fade = null;
   function setAlpha(m, a) { m.root.traverse((o) => { if (!o.material) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach((q) => {
     if (q.userData.a0 === undefined) q.userData.a0 = q.opacity; const tr = a < 0.999; if (q.transparent !== tr && !q.userData.tr0) { q.transparent = tr; q.needsUpdate = true; } q.opacity = q.userData.a0 * a; q.depthWrite = !tr || a > 0.5; }); }); }
-  function show(race, sex) { want = race + "_" + sex; return load(race, sex).then((m) => { if (want !== m.key) return; if (cur === m) { applyLook(); return; } if (fade) { root.remove(fade.old.root); setAlpha(fade.nw, 1); } const old = cur; cur = m; root.add(m.root);
+  function show(race, sex) { want = race + "_" + sex; return load(race, sex).then((m) => { if (want !== m.key) return; if (cur === m) { applyLook(); return; } if (fade) { root.remove(fade.old.root); setAlpha(fade.nw, 1); } const old = cur; cur = m; bindReact(m); root.add(m.root);
     if (old) { fade = { old, nw: m, t: 0 }; setAlpha(m, 0); } applyLook(); }); }
   function boneRotWorld(b, axis, ang) { if (!b || !ang) return; b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(tmpQ); tmpV.copy(axis).applyQuaternion(tmpQ.invert()); tmpQ2.setFromAxisAngle(tmpV.normalize(), ang); b.quaternion.premultiply(tmpQ2); }
   const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
   let speakT = 0, speakAmp = 0, tAll = 0;
   function update(dt) {
-    const t = clock.elapsedTime; tAll += dt;
+    const t = clock.elapsedTime; tAll += dt; if (reactCtl) reactCtl.update(Math.min(dt, 0.1));
     if (!dragging) { yawVel *= Math.pow(0.05, dt); if (t - lastInteract > 2.5) { yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); const tgt = 0.30 * Math.sin(t * 0.25) + 0.12; yawVel += ((tgt - yaw) * 0.9 - yawVel) * Math.min(1, dt * 1.5); } }
     yaw += yawVel * dt; root.rotation.y = yaw;
     grassMat.userData.t.value = t;
@@ -598,6 +608,12 @@ export function makeCharStage(ctx) {
     ready() { return !!cur; }, preload(r, sx) { return load(r, sx); }, thumb,
     options() { return cur ? { hairs: cur.hairKeys.slice(), beards: Object.keys(cur.beards), horns: Object.keys(cur.horns).sort() } : null; },
     speak(sec) { speakT = sec; },
+    // quiz reactions: react({key:'Q7.a0', clip:'QR03', selected}) -> {status:'started'|'crossfade'|'queued'|'same'|'suppressed'|'unknown'}; reactState() for tests/telemetry
+    react(req) { if (!reactCtl) return { status: 'unavailable' }; req = Object.assign({}, req); const d = CLS[look && look.cls], kind = d ? d[1] : null;
+      if (req.armed == null) req.armed = !!kind && kind !== 'bow'; if (req.twoHand == null) req.twoHand = kind === 'staff'; return reactCtl.react(req); },
+    reactState() { return reactCtl ? reactCtl.state() : null; }, reactCancel(o) { return reactCtl ? reactCtl.cancel(o) : false; },
+    setReducedMotion(l) { reactUser = true; return reactCtl ? reactCtl.setReducedMotion(l) : 'off'; }, onReactProp(cb) { return reactCtl ? reactCtl.onProp(cb) : () => {}; },
+    reactBind(rootObj, clips) { if (!reactCtl) return 'state-only'; reactModel = cur; return reactCtl.bind(rootObj, clips); },
     lights() { let n = 0; scene.traverse((o) => { if (o.isLight && o.visible && o.intensity > 0) n++; }); return n; },
     isHero() { return !!(cur && cur.hero); },
     // WO-TECH-2 bone-socket gear API (see the socket block above)
