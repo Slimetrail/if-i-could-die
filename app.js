@@ -88,6 +88,21 @@ function rollKingdomNames(W,kingdoms,tables){
   if(!chosen){chosen=knameFallback(attempt0,race,used);used[nameKey(chosen)]=1;}
   out[race]=chosen;}
  return out;}
+/* WO-TECH-10D (life-loop.md §5): race cards never use the old homeland label. Rolled world: the race's proper kingdom name, or "No kingdom" when that race rules none. */
+function raceKingdomLabel(r){
+ if(!Array.isArray(st.kingdoms)||!st.kingdoms.length)return "Kingdoms rolled on load";
+ if(st.kingdoms.indexOf(r)<0)return "No kingdom";
+ if(st.kingdomNames&&typeof st.kingdomNames[r]==="string"&&st.kingdomNames[r])return st.kingdomNames[r];
+ return "Kingdom of the "+(RNAME[r]||r);}
+/* WO-TECH-10D (life-loop.md §5 step 5): on Choose Kingdom, a race that rules a kingdom has its own kingdom pre-selected;
+   a kingdomless race starts with nothing selected. st.realmAuto marks an auto-default so a later race change re-defaults cleanly;
+   a kingdom the player tapped is kept while it is still one of the rolled kingdoms. */
+function defaultRealm(){
+ if(!Array.isArray(st.kingdoms)||!st.kingdoms.length)return;
+ var valid=!!st.realm&&st.kingdoms.indexOf(st.realm)>=0;
+ if(valid&&!st.realmAuto)return;
+ if(st.race&&st.kingdoms.indexOf(st.race)>=0){st.realm=st.race;st.realmAuto=true;}
+ else{st.realm=null;st.realmAuto=false;}}
 function kingdomName(r){
  if(!r)return "";
  if(st.kingdomNames&&typeof st.kingdomNames[r]==="string"&&st.kingdomNames[r])return st.kingdomNames[r];
@@ -117,8 +132,9 @@ function lookNames(){var A=D.A[st.race];return {face:A.faces,hair:A.hair};}
 function toast(t){var el=document.createElement("div");el.className="toast";el.textContent=t;document.body.appendChild(el);setTimeout(function(){el.remove();},2400);}
 function stats(){return E.finalStats(D.Q,st.deck.map(function(q,i){return {q:q,a:st.ans[i]};}),st.race,st.cls);}
 function stepHdr(n,title,back){
- var N=STEPS.length-1,p="";for(var i=0;i<N;i++)p+='<i class="'+(i<=n?"on":"")+'"></i>';   /* WO-TECH-10B: N = 6 creation steps (Begin is not counted) */
- return '<div class="hdr">'+(back?'<button class="btn back" data-act="back" aria-label="Back">&#8592;</button>':'')+'<div class="ttl"><small>Step '+Math.min(n+1,N)+' of '+N+' · '+STEPS[n]+'</small><b>'+esc(title)+'</b></div></div><div class="prog">'+p+'</div>';}
+ var N=6,num=n<4?n+1:(n===4?0:n),lit=n<4?n+1:(n===4?4:n),p="";   /* WO-TECH-10D: Name is an unnumbered stage (life-loop.md v4.3 §5); numbered steps are 1 Race, 2 Class, 3 Questions, 4 Appearance, 5 Kingdom, 6 Begin */
+ for(var i=0;i<N;i++)p+='<i class="'+(i<lit?"on":"")+'"></i>';
+ return '<div class="hdr">'+(back?'<button class="btn back" data-act="back" aria-label="Back">&#8592;</button>':'')+'<div class="ttl"><small>'+(num?'Step '+num+' of '+N+' · ':'')+STEPS[n]+'</small><b>'+esc(title)+'</b></div></div><div class="prog">'+p+'</div>';}
 function bar(html){return '<div class="bar">'+html+'</div>';}
 /* ---- screens ---- */
 var R={};
@@ -147,7 +163,7 @@ R.race=function(){
  var sel=st.race,d="";
  if(sel){var K=D.K[sel];d='<div class="detail"><h4>'+RNAME[sel]+'</h4><p>'+esc(K.blurb)+'</p><p style="color:var(--bone2);font-size:14px">Whether they rule a kingdom is rolled during loading. Without one, they live mixed inside the ruling kingdoms.</p>'+'</div>';}
  return '<div class="scr">'+stepHdr(0,"Choose your race",true)+'<div class="body"><div class="grid2">'
- +RACES.map(function(r){return '<button class="card rcard'+(sel===r?" sel":"")+'" data-act="race" data-v="'+r+'"><div class="top">'+Art.shield(r)+'</div><div class="nm">'+RNAME[r]+'</div><div class="kg">Kingdoms rolled on load</div></button>';}).join("")
+ +RACES.map(function(r){return '<button class="card rcard'+(sel===r?" sel":"")+'" data-act="race" data-v="'+r+'"><div class="top">'+Art.shield(r)+'</div><div class="nm">'+RNAME[r]+'</div><div class="kg">'+esc(raceKingdomLabel(r))+'</div></button>';}).join("")
  +'</div>'+d+'</div>'+bar('<button class="btn pri'+(sel?"":" dis")+'" data-act="next" '+(sel?"":"disabled")+'>Continue</button>')+'</div>';};
 R.cls=function(){
  var groups=["Warrior","Rogue","Archer","Mage"],h="";
@@ -198,6 +214,7 @@ function show(name){
  if(name==="stats")name="realm";
  if(name==="menu")freeRotate();
  if(name==="name")ensureDefaultName();
+ if(name==="realm")defaultRealm();
  if(window.Create&&Create.has(name)){st.screen=name;Create.render(name);return;}
  if(window.Create)Create.leave();
  st.screen=name;app.innerHTML=R[name]();var b=app.querySelector(".body");if(b)b.scrollTop=0;
@@ -259,7 +276,7 @@ function newGame(){
  if(loadingWorld)return;
  loadingWorld=true;
  st.seed=0;st.genVersion=GEN_VERSION;st.count=0;st.kingdoms=[];st.kingdomNames={};st.manaProvider=null;st.manaRightsKingdom=null;st.manaTradeState={};
- st.realm=null;st.race=null;st.cls=null;st.deck=[];st.ans=[];st.qi=0;st.perm=[];st.look=null;st.name="";st.nameRace=null;st.nameCustom=false;st.sex="m";st.fromContinue=false;st.portrait=null;st.view=null;
+ st.realm=null;st.realmAuto=false;st.race=null;st.cls=null;st.deck=[];st.ans=[];st.qi=0;st.perm=[];st.look=null;st.name="";st.nameRace=null;st.nameCustom=false;st.sex="m";st.fromContinue=false;st.portrait=null;st.view=null;
  var ov=showGryphonLoad();
  var beatMs=(window.__app&&typeof window.__app.loadBeatMs==="number")?window.__app.loadBeatMs:900;
  var wait=beatMs>0?new Promise(function(res){setTimeout(res,beatMs);}):Promise.resolve();
@@ -349,7 +366,7 @@ document.addEventListener("click",function(e){
  else if(a==="next"){if(st.screen==="look")grabPortrait();next();}
  else if(a==="hist"){openHist(v);}
   else if(a==="histclose"){closeHist();}
-  else if(a==="realm"){st.realm=v;st.view=v;show("realm");}
+  else if(a==="realm"){st.realm=v;st.realmAuto=false;st.view=v;show("realm");}
  else if(a==="race"){st.race=v;if(st.cls&&!E.legal(st.race,st.cls))st.cls=null;show("race");}
  else if(a==="cls"){if(!E.legal(st.race,v))return;st.cls=v;show("cls");}
  else if(a==="ans"){var i=st.qi;st.ans[i]=+v;show("quiz");setTimeout(function(){if(st.screen!=="quiz"||st.qi!==i)return;if(i<7){st.qi++;show("quiz");}else{if(!st.look||st.look.race!==st.race){st.look=defaultLook(st.race);st.look.race=st.race;}show("look");}},260);}
@@ -369,6 +386,6 @@ try{fetch("version.json",{cache:"no-store"}).then(function(r){return r.ok?r.json
 loadKnt();
 show("menu");
 if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}
-window.__app={st:st,show:show,next:next,back:back,newGame:newGame,load:load,drawEight:drawEight,defaultLook:defaultLook,nameFor:nameFor,ensureDefaultName:ensureDefaultName,stats:stats,rollWorld:rollWorld,rollKingdomNames:rollKingdomNames,kingdomName:kingdomName,seepNote:seepNote,setKingdomNameTables:setKingdomNameTables,makeWorldSeed:makeWorldSeed,H:H,GEN_VERSION:GEN_VERSION,loadBeatMs:900,save:save,openHist:openHist,shuffle:shuffle,grabPortrait:grabPortrait,RNAME:RNAME,RSING:RSING,RACES:RACES,kingdomOf:kingdomOf};
+window.__app={st:st,show:show,next:next,back:back,newGame:newGame,load:load,drawEight:drawEight,defaultLook:defaultLook,nameFor:nameFor,ensureDefaultName:ensureDefaultName,stats:stats,rollWorld:rollWorld,rollKingdomNames:rollKingdomNames,kingdomName:kingdomName,raceKingdomLabel:raceKingdomLabel,defaultRealm:defaultRealm,seepNote:seepNote,setKingdomNameTables:setKingdomNameTables,makeWorldSeed:makeWorldSeed,H:H,GEN_VERSION:GEN_VERSION,loadBeatMs:900,save:save,openHist:openHist,shuffle:shuffle,grabPortrait:grabPortrait,RNAME:RNAME,RSING:RSING,RACES:RACES,kingdomOf:kingdomOf};
 
 })();
