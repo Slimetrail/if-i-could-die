@@ -184,6 +184,13 @@
 .cc-ui.st-begin .cc-right{height:auto;bottom:auto;max-height:calc(100% - 144px)}
 @media (min-width:560px) and (min-aspect-ratio:13/10) and (max-height:520px){.cc-ui.st-begin .cc-right{max-height:calc(100% - 106px)}}
 .cc-ui.st-begin .cc-scroll{padding:12px 12px 6px}
+/* WO-TECH-10A (WO-QA-9 blocker #4): portrait Begin lost its bottom anchor (bottom:auto above), so the auto-height panel fell to the
+   static top (y=0) over the step bar and the hero left the frame. Portrait only: re-anchor above the bottom bar, bound the height so the
+   top step bar stays clear, and let the summary scroll inside. Landscape keeps the v5.6 rule above unchanged. */
+@media (max-width:559px), (max-width:819px) and (max-aspect-ratio:13/10){
+.cc-ui.st-begin .cc-right{top:auto;bottom:var(--fb);height:auto;max-height:calc(100% - var(--fb) - 74px - env(safe-area-inset-top) - 8px)}
+.cc-ui.st-begin .cc-right .cc-scroll{min-height:0;overflow-y:auto}
+}
 .cc-ready .cred{display:block;color:#8f8672;font-size:12px;line-height:16px;margin-top:4px;position:sticky;bottom:0;z-index:1;padding:6px 0 4px;background:linear-gradient(180deg,rgba(10,11,16,0),rgba(10,11,16,.96) 7px)}
 @media (max-width:819px){.cc-statbox{grid-template-columns:repeat(4,1fr)}}
 .cc-ui.st-begin .cc-left,.cc-ui.st-begin .cc-tab.l{display:none}

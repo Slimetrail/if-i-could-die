@@ -1,7 +1,7 @@
 // Build 3 character creator stage (b3-chars): MPFB characters on a natural rock ledge in a bright outdoor vista.
 // Everything here is in-house code; textures are Poly Haven CC0 (tex3/*.ktx2, hdri/) plus in-house tex3/strands.png and engraved steel.
 import { makeReactionController } from "./reactctl.js?v=3";
-import { makeOutfitTexFactory, subshellSlot, applyClassOutfit, RACE_FIT_SCALE } from "./outfits.js?v=1";
+import { makeOutfitTexFactory, subshellSlot, applyClassOutfit, RACE_FIT_SCALE } from "./outfits.js?v=2";
 
 export function makeCharStage(ctx) {
   const { THREE, renderer, gltf, ktxTex, makeComposer, clock, RGBELoader, pmrem } = ctx;
@@ -311,8 +311,44 @@ export function makeCharStage(ctx) {
     motesM.color.set(day ? "#fff4d6" : "#d6ff8a"); motesM.size = day ? 0.018 : 0.03; motesM.opacity = day ? 0.45 : 0.85;
     birds.forEach((b) => (b.visible = day));
     expo = day ? 1.0 : 1.15;
+    if (bdTex) scene.background = bdTex;   // WO-TECH-10A: a race backdrop stays put when day/night flips or the HDRI finishes loading
   }
   let expo = 1.0;
+  // ---------- WO-TECH-10A race backdrops (t2704u / t2705u, M-717315): one painted 2048x1366 backdrop per race behind the stage.
+  // tiefling volcanic, human pasture, dragon swamp, dwarf cave, elf forest; orc (and any other race) keeps the default HDRI sky + vista parallax.
+  // Drawn as scene.background (aspect-cover via the texture matrix), so scene.environment / lighting / reflections are untouched.
+  const BACKDROPS = { tiefling: "backdrops/bg_tiefling_volcanic.webp", human: "backdrops/bg_human_pasture.webp", dragon: "backdrops/bg_dragon_swamp.webp", dwarf: "backdrops/bg_dwarf_cave.webp", elf: "backdrops/bg_elf_forest.webp" };
+  const bdLoader = new THREE.TextureLoader(), bdCache = {};
+  let bdWant = null, bdRace = null, bdTex = null, bdSeq = 0, bdState = "default";
+  function bdCover() {
+    if (!bdTex) return; const img = bdTex.image || {}, iw = img.width || 2048, ih = img.height || 1366;
+    const ia = iw / ih, va = (W > 1 && H > 1) ? W / H : (camera.aspect || 1);
+    if (va > ia) { const ry = ia / va; bdTex.repeat.set(1, ry); bdTex.offset.set(0, (1 - ry) * 0.5); }
+    else { const rx = va / ia; bdTex.repeat.set(rx, 1); bdTex.offset.set((1 - rx) * 0.5, 0); }
+    bdTex.updateMatrix();
+  }
+  function bdDefault() {   // restore exactly the default background (same expressions as applyTime)
+    bdTex = null; vistaPlanes.forEach((p) => { p.visible = true; }); shafts.forEach((q) => { q.visible = true; });
+    const day = timeMode === "day"; scene.background = day ? skyDay : skyNight; bdState = "default";
+  }
+  function bdShow(t) {
+    bdTex = t; vistaPlanes.forEach((p) => { p.visible = false; }); shafts.forEach((q) => { q.visible = false; });   // shafts are warm sky beams of the default vista
+    scene.background = t; bdCover(); bdState = "backdrop";
+  }
+  function setBackdrop(race) {
+    const r = String(race || "").toLowerCase(); bdWant = r; const url = BACKDROPS[r], seq = ++bdSeq;
+    if (!url) { bdRace = r; bdDefault(); return Promise.resolve(backdropState()); }
+    if (bdCache[url]) { bdRace = r; bdShow(bdCache[url]); return Promise.resolve(backdropState()); }
+    return new Promise((res) => { bdLoader.load(url, (t) => {
+        t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; bdCache[url] = t;
+        if (seq === bdSeq) { bdRace = r; bdShow(t); }
+        res(backdropState());
+      }, undefined, () => {   // missing/failed file: fall back to the default background, no throw
+        if (seq === bdSeq) { bdRace = r; bdDefault(); bdState = "fallback-default"; }
+        res(backdropState());
+      }); });
+  }
+  function backdropState() { return { want: bdWant, race: bdRace, url: bdTex ? (BACKDROPS[bdRace] || null) : null, state: bdState, repeat: bdTex ? [+bdTex.repeat.x.toFixed(4), +bdTex.repeat.y.toFixed(4)] : null, offset: bdTex ? [+bdTex.offset.x.toFixed(4), +bdTex.offset.y.toFixed(4)] : null, vistaVisible: vistaPlanes.map((p) => p.visible) }; }
   const fx = makeComposer(scene, camera, { ao: true, bokeh: true, bloom: 0.22, bloomThreshold: 1.0, aoRadius: 0.16 });
   if (fx.bokeh) { fx.bokeh.enabled = true; }
   // ================================================================= character
@@ -874,6 +910,8 @@ export function makeCharStage(ctx) {
     m.gearGated = false;
     if (m.gearKey === gearKey) { syncGearMode(m); return; } m.gearKey = gearKey;
     unmountProp(CLASS_GEAR_SLOT, { hero: m }); if (!kind) return;
+    // WO-TECH-10A (WO-QA-9 blocker #3, W56): Dragonborn never carry a bow. Defense-in-depth beside the Layer-3 quiver noDragon skip.
+    if (m.race === "dragon" && kind === "bow") { m.gear = null; m.gearMode = gearWanted; return; }
     loadProp(kind).then((p) => { if (m.gearKey !== gearKey) return; mountClassGear(m, kind, buildClassGear(m, kind, p, d[0]), gearWanted); });
   }
   let fade = null;
@@ -966,6 +1004,7 @@ export function makeCharStage(ctx) {
     if (fx.bokeh) { fx.bokeh.uniforms.focus.value = camPos.z; fx.bokeh.uniforms.aperture.value = frameMode === "face" ? 0.0045 : 0.0016; fx.bokeh.uniforms.maxblur.value = 0.012; }
   }
   let W = 1, H = 1;
+  setBackdrop("human");   // WO-TECH-10A: Step 1 (Race) opens with Human preselected, so show the Human pasture immediately
   // ---------- thumbnails rendered from the live character (hair, beard, face, horns pickers)
   const thumbRT = new THREE.WebGLRenderTarget(192, 192, { samples: 4, type: THREE.UnsignedByteType }); const thumbCam = new THREE.PerspectiveCamera(24, 1, 0.05, 50);
   const thumbBuf = new Uint8Array(192 * 192 * 4), thumbCan = document.createElement("canvas"); thumbCan.width = thumbCan.height = 192;
@@ -983,9 +1022,10 @@ export function makeCharStage(ctx) {
   applyTime();
   return {
     scene, camera,
-    resize(w, h) { W = w; H = h; camera.aspect = w / h; camera.updateProjectionMatrix(); fx.resize(w, h); if (fx.ao) fx.ao.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()); },
+    resize(w, h) { W = w; H = h; bdCover(); camera.aspect = w / h; camera.updateProjectionMatrix(); fx.resize(w, h); if (fx.ao) fx.ao.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()); },
     update, render() { const e0 = renderer.toneMappingExposure; renderer.toneMappingExposure = expo; fx.c.render(); renderer.toneMappingExposure = e0; },
-    setLook(L) { look = Object.assign({}, L); return show(L.race, L.sex || "m").then(applyLook); },
+    setLook(L) { look = Object.assign({}, L); if (L && L.race && L.race !== bdWant) setBackdrop(L.race); return show(L.race, L.sex || "m").then(applyLook); },   // WO-TECH-10A: create.js calls setLook on every race change, so the backdrop follows with zero create.js changes
+    setBackdrop, backdropState,
     frame(m) { frameMode = m; }, setInset(i) { inset = Object.assign({ l: 0, r: 0, t: 0, b: 0 }, i); },
     setTime(m) { timeMode = m === "night" ? "night" : "day"; applyTime(); }, time() { return timeMode; },
     drag(dx) { yawVel = dx * 6; lastInteract = clock.elapsedTime; }, dragStart() { dragging = true; }, dragEnd() { dragging = false; lastInteract = clock.elapsedTime; },

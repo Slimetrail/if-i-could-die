@@ -536,15 +536,16 @@ export const CLASS_OUTFITS = {
   }
 };
 
-// Map SK_Hero_* mesh node names to Layer 1 slot keys
+// Map Layer-1 subshell mesh node names to slot keys. Accepts both the "SK_Hero_<Slot>_<race>" naming used by the
+// current UE5 GLBs and the un-prefixed "<Slot>_<race>" naming (WO-QA-9 blocker #2), so neither convention can leave a slot stuck visible.
 export function subshellSlot(name) {
   if (!name) return null;
-  if (/^SK_Hero_Pauldrons_/.test(name)) return "Pauldrons";
-  if (/^SK_Hero_Tabard_/.test(name)) return "Tabard";
-  if (/^SK_Hero_Cape_/.test(name)) return "Cape";
-  if (/^SK_Hero_Bracers_/.test(name)) return "Bracers";
-  if (/^SK_Hero_HipTassets_/.test(name)) return "HipTassets";
-  if (/^SK_Hero_Trousers_/.test(name)) return "Trousers";
+  if (/^(?:SK_Hero_)?Pauldrons_/.test(name)) return "Pauldrons";
+  if (/^(?:SK_Hero_)?Tabard_/.test(name)) return "Tabard";
+  if (/^(?:SK_Hero_)?Cape_/.test(name)) return "Cape";
+  if (/^(?:SK_Hero_)?Bracers_/.test(name)) return "Bracers";
+  if (/^(?:SK_Hero_)?HipTassets_/.test(name)) return "HipTassets";
+  if (/^(?:SK_Hero_)?Trousers_/.test(name)) return "Trousers";
   if (name === "human_m_cape" || name === "human_m_scabbard") return name;
   return null;
 }
