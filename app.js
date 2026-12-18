@@ -7,7 +7,7 @@ var RSING={human:"Human",dwarf:"Dwarf",tiefling:"Tiefling",elf:"Elf",dragon:"Dra
 var $=function(s){return document.querySelector(s);};
 var app=$("#app"),modal=$("#modal");
 var SK="iicdiw.save",DK="iicdiw.deck";
-var STEPS=["Race","Class","Questions","Appearance","Stats","Kingdom","Begin"];
+var STEPS=["Race","Class","Questions","Appearance","Kingdom","Begin"];   /* WO-TECH-7c: Stats step removed; 5 creation steps + Begin */
 var st={screen:"menu",seed:0,count:0,kingdoms:[],manaProvider:null,manaRightsKingdom:null,manaTradeState:{},realm:null,race:null,cls:null,deck:[],ans:[],qi:0,perm:[],look:null,name:"",sex:"m",fromContinue:false};
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function lsGet(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}
@@ -37,8 +37,8 @@ function lookNames(){var A=D.A[st.race];return {face:A.faces,hair:A.hair};}
 function toast(t){var el=document.createElement("div");el.className="toast";el.textContent=t;document.body.appendChild(el);setTimeout(function(){el.remove();},2400);}
 function stats(){return E.finalStats(D.Q,st.deck.map(function(q,i){return {q:q,a:st.ans[i]};}),st.race,st.cls);}
 function stepHdr(n,title,back){
- var p="";for(var i=0;i<7;i++)p+='<i class="'+(i<=n?"on":"")+'"></i>';
- return '<div class="hdr">'+(back?'<button class="btn back" data-act="back" aria-label="Back">&#8592;</button>':'')+'<div class="ttl"><small>Step '+(n+1)+' of 7 · '+STEPS[n]+'</small><b>'+esc(title)+'</b></div></div><div class="prog">'+p+'</div>';}
+ var N=STEPS.length-1,p="";for(var i=0;i<N;i++)p+='<i class="'+(i<=n?"on":"")+'"></i>';   /* WO-TECH-7c: N = 5 creation steps (Begin is not counted) */
+ return '<div class="hdr">'+(back?'<button class="btn back" data-act="back" aria-label="Back">&#8592;</button>':'')+'<div class="ttl"><small>Step '+Math.min(n+1,N)+' of '+N+' · '+STEPS[n]+'</small><b>'+esc(title)+'</b></div></div><div class="prog">'+p+'</div>';}
 function bar(html){return '<div class="bar">'+html+'</div>';}
 /* ---- screens ---- */
 var R={};
@@ -63,14 +63,11 @@ R._oldrealm=function(){
  return '<div class="scr">'+stepHdr(1,"Where do you start?",true)+'<div class="body"><p class="lede">'+st.count+' kingdoms hold this world. Any kingdom may be your starting realm. Their rulers are for you to find out in play.</p><div class="cnt" style="gap:12px">'
  +ks.map(function(r){return kcard(r,st.realm===r);}).join("")+'</div><div class="note">PLACEHOLDER: kingdom names. Which races rule is rolled here with a simple seed; the real world roll comes with world generation.</div></div>'
  +bar('<button class="btn pri'+(st.realm?"":" dis")+'" data-act="next" '+(st.realm?"":"disabled")+'>Choose realm</button>')+'</div>';};
-function modChips(r){var m=E.RACE_MOD[r],h="";E.STATS.forEach(function(s,i){if(m[i])h+='<span class="chip '+(m[i]>0?"up":"dn")+'">'+s+" "+(m[i]>0?"+":"&minus;")+Math.abs(m[i])+"</span>";});
- return r==="human"?'<span class="chip">no changes</span>':r==="dragon"?'<span class="chip">profile pending</span>':h;}
 R.race=function(){
  var sel=st.race,d="";
- if(sel){var K=D.K[sel];d='<div class="detail"><h4>'+RNAME[sel]+'</h4><p>'+esc(K.blurb)+'</p><p style="color:var(--bone2);font-size:14px">Whether they rule a kingdom is rolled when you pick your starting kingdom. Without one, they live mixed inside the ruling kingdoms.</p>'
-  +(sel==="dragon"?'<div class="note">PLACEHOLDER: the Dragon stat profile is still open, so Dragons have no stat changes for now.</div>':"")+'</div>';}
+ if(sel){var K=D.K[sel];d='<div class="detail"><h4>'+RNAME[sel]+'</h4><p>'+esc(K.blurb)+'</p><p style="color:var(--bone2);font-size:14px">Whether they rule a kingdom is rolled when you pick your starting kingdom. Without one, they live mixed inside the ruling kingdoms.</p>'+'</div>';}
  return '<div class="scr">'+stepHdr(0,"Choose your race",true)+'<div class="body"><div class="grid2">'
- +RACES.map(function(r){return '<button class="card rcard'+(sel===r?" sel":"")+'" data-act="race" data-v="'+r+'"><div class="top">'+Art.shield(r)+'</div><div class="nm">'+RNAME[r]+'</div><div class="kg">Kingdom rolled later</div><div class="mods">'+modChips(r)+'</div></button>';}).join("")
+ +RACES.map(function(r){return '<button class="card rcard'+(sel===r?" sel":"")+'" data-act="race" data-v="'+r+'"><div class="top">'+Art.shield(r)+'</div><div class="nm">'+RNAME[r]+'</div><div class="kg">Kingdom rolled later</div></button>';}).join("")
  +'</div>'+d+'</div>'+bar('<button class="btn pri'+(sel?"":" dis")+'" data-act="next" '+(sel?"":"disabled")+'>Continue</button>')+'</div>';};
 R.cls=function(){
  var groups=["Warrior","Rogue","Archer","Mage"],h="";
@@ -86,13 +83,6 @@ R.quiz=function(){
  return '<div class="scr">'+stepHdr(2,"Question "+(i+1)+" of 8",true)+'<div class="body"><div class="qwrap"><div class="stem"><small>Who are you?</small>'+esc(q.s)+'</div><div class="opts">'
  +perm.map(function(ai,k){return '<button class="opt'+(cur===ai?" sel":"")+'" data-act="ans" data-v="'+ai+'"><span>'+esc(q.a[ai].t)+'</span></button>';}).join("")
  +'</div></div></div>'+bar('<div style="flex:1;text-align:center;color:var(--bone2);font-size:14px;align-self:center">'+(cur===undefined||cur===null?"Pick one answer":"Tap another answer to change it")+'</div>')+'</div>';};
-R.stats=function(){
- var S=stats(),tot=0,h="";
- S.forEach(function(s){tot+=s.total;h+='<div class="stat"><div class="nm"><b>'+E.STAT_NAMES[s.stat]+'</b></div><div class="track"><div class="fill'+(s.cls?" cls":"")+'" data-w="'+(s.total/16*100)+'"></div><span class="tick" style="left:'+(9/16*100)+'%"></span></div><div class="val">'+s.total+'</div>'
-  +'<div class="why">from your answers '+s.fromAnswers+(s.race?' · race '+(s.race>0?"+":"&minus;")+Math.abs(s.race):"")+(s.cls?" · class +1":"")+'</div></div>';});
- return '<div class="scr">'+stepHdr(4,"Your starting stats",true)+'<div class="body"><p class="lede">Your eight answers, your race and your class set these seven stats. The mark on each bar is the average of 9.</p>'+h
- +'<div class="total"><span>All seven stats together</span><b>'+tot+'</b></div>'+(st.race==="dragon"?'<div class="note">PLACEHOLDER: the Dragon race adds no stat changes until its profile is decided.</div>':"")+'</div>'
- +bar('<button class="btn pri" data-act="next">Continue</button>')+'</div>';};
 function swatches(field,arr,cur,label){return '<div class="fld"><div class="lbl"><span>'+label+'</span><b>'+esc(arr[cur][0])+'</b></div><div class="sws">'+arr.map(function(c,i){return '<button class="sw'+(i===cur?" sel":"")+'" data-act="pick" data-f="'+field+'" data-v="'+i+'" aria-label="'+esc(c[0])+'"><span style="background:'+c[1]+'"></span></button>';}).join("")+'</div></div>';}
 function stepper(field,arr,cur,label){return '<div class="fld"><div class="lbl"><span>'+label+'</span></div><div class="step"><button class="btn" data-act="stepf" data-f="'+field+'" data-d="-1" aria-label="Previous '+label+'">&#8249;</button><div class="mid"><b>'+esc(arr[cur])+'</b><small>'+(cur+1)+' / '+arr.length+'</small></div><button class="btn" data-act="stepf" data-f="'+field+'" data-d="1" aria-label="Next '+label+'">&#8250;</button></div></div>';}
 function stageBg(){var b=Art.BANNER[st.realm]?Art.BANNER[st.realm].c:"#4B525C";if(st.portrait)return "background:#14171B";return "background:radial-gradient(75% 80% at 50% 42%,"+b+"99 0,#14171B 100%)";}
@@ -101,27 +91,26 @@ function avatarHtml(){var A=D.A[st.race],l=st.look,b=Art.BANNER[st.realm]?Art.BA
 R.look=function(){
  var A=D.A[st.race],l=st.look,dr=st.race==="dragon";
  return '<div class="scr">'+stepHdr(3,"Your appearance",true)+'<div class="stage" id="stage">'+(window.S3D?'<div class="ld" id="ld">Loading model…</div><div class="zm"><button class="btn sm" data-act="zoom" data-v="out" aria-label="Zoom out">&minus;</button><button class="btn sm" data-act="zoom" data-v="in" aria-label="Zoom in">+</button></div>':avatarHtml())+'<div class="tag">'+RSING[st.race]+" · "+(st.sex==="m"?"Male":"Female")+'</div></div><div class="body">'
+ +'<div class="fld"><div class="lbl"><span>Name</span></div><div class="name"><input id="nm" maxlength="20" value="'+esc(st.name)+'" autocomplete="off" aria-label="Character name"><button class="btn sm" data-act="rename">Suggest</button></div><div class="note">PLACEHOLDER: names come from a simple syllable list until the naming rules exist.</div></div>'
  +'<div class="seg" role="group" aria-label="Sex"><button class="btn'+(st.sex==="m"?" on":"")+'" data-act="sex" data-v="m">Male</button><button class="btn'+(st.sex==="f"?" on":"")+'" data-act="sex" data-v="f">Female</button></div>'
  +stepper("face",A.faces,l.face,"Face shape")+stepper("hair",A.hair,l.hair,dr?"Crest and scales":"Hairstyle")
  +swatches("skin",A.skin,l.skin,dr?"Belly and soft skin":"Skin tone")+swatches("eyes",A.eyes,l.eyes,"Eye color")+swatches("hcol",A.hcol,l.hcol,dr?"Scale color":"Hair color")
- +'<div class="fld"><div class="lbl"><span>Name</span></div><div class="name"><input id="nm" maxlength="20" value="'+esc(st.name)+'" autocomplete="off" aria-label="Character name"><button class="btn sm" data-act="rename">Suggest</button></div><div class="note">PLACEHOLDER: names come from a simple syllable list until the naming rules exist.</div></div>'
- +'</div>'+bar('<button class="btn sm" data-act="rand">Randomize</button><button class="btn pri" data-act="next">Continue</button>')+'</div>';};
-function summaryCard(){var S=stats(),A=D.A[st.race];
- return '<div class="sum"><div class="pic" style="'+stageBg()+'">'+(st.portrait?'<img alt="Your character" src="'+st.portrait+'">':avatarHtml())+'</div><div class="inf"><h2>'+esc(st.name||"Nameless")+'</h2><div class="sub">'+(st.sex==="m"?"Male ":"Female ")+RSING[st.race]+" "+st.cls+' · Starts in the Kingdom of the '+RNAME[st.realm]+'</div><div class="mini">'
- +S.map(function(s){return '<div><b>'+s.total+'</b><small>'+s.stat+'</small></div>';}).join("")+'</div></div></div>';}
+  +'</div>'+bar('<button class="btn sm" data-act="rand">Randomize</button><button class="btn pri" data-act="next">Continue</button>')+'</div>';};
+function summaryCard(){var A=D.A[st.race];   /* WO-TECH-7c: stats are computed and saved silently, never shown */
+ return '<div class="sum"><div class="pic" style="'+stageBg()+'">'+(st.portrait?'<img alt="Your character" src="'+st.portrait+'">':avatarHtml())+'</div><div class="inf"><h2>'+esc(st.name||"Nameless")+'</h2><div class="sub">'+(st.sex==="m"?"Male ":"Female ")+RSING[st.race]+" "+st.cls+' · Starts in the Kingdom of the '+RNAME[st.realm]+'</div></div></div>';}
 R.begin=function(){
- return '<div class="scr">'+stepHdr(6,"Ready to begin",!st.fromContinue)+(st.fromContinue?"":"")+'<div class="body">'+summaryCard()
+ return '<div class="scr">'+stepHdr(5,"Ready to begin",!st.fromContinue)+(st.fromContinue?"":"")+'<div class="body">'+summaryCard()
  +'<div class="stop"><b>This is where this build ends</b>Play comes next. Your character is saved.</div><div class="credit">Designed and created by SlimeTrail Productions</div></div>'
  +bar((st.fromContinue?'<button class="btn" data-act="menu">Menu</button>':'')+'<button class="btn pri" data-act="begin">Begin</button>')+'</div>';};
 R.realm=function(){
  var ks=st.kingdoms,sel=st.realm,vw=st.view||sel||ks[0];
- return '<div class="scr">'+stepHdr(5,"Your starting kingdom",true)+'<div class="stage kstage" id="k3d"><div class="tag">'+(vw?"Kingdom of the "+RNAME[vw]:"")+'</div></div><div class="body">'
+ return '<div class="scr">'+stepHdr(4,"Your starting kingdom",true)+'<div class="stage kstage" id="k3d"><div class="tag">'+(vw?"Kingdom of the "+RNAME[vw]:"")+'</div></div><div class="body">'
 +'<p class="lede">'+st.count+' kingdoms hold this world. Pick the one you start in. Their rulers are for you to find out in play.'+(kingdomOf(st.race)?"":" Your people, the "+RNAME[st.race]+", rule no kingdom in this world, so you live inside one of these.")+'</p>'+(st.manaProvider==="seepfolk"?'<p class="cc-note">'+seepNote()+'</p>':"")+'<div class="cnt" style="gap:12px">'
  +ks.map(function(r){return kcard(r,sel===r);}).join("")+'</div><div class="note">PLACEHOLDER: kingdom names. Which races rule is rolled here with a simple seed; the real world roll comes with world generation.</div></div>'
  +bar('<button class="btn pri'+(sel?"":" dis")+'" data-act="next" '+(sel?"":"disabled")+'>Choose kingdom</button>')+'</div>';};
 /* ---- flow ---- */
-var ORDER=["race","cls","quiz","look","stats","realm","begin"];
-function show(name){if(name==="menu")freeRotate();if(window.Create&&Create.has(name)){st.screen=name;Create.render(name);return;}if(window.Create)Create.leave();st.screen=name;app.innerHTML=R[name]();var b=app.querySelector(".body");if(b)b.scrollTop=0;
+var ORDER=["race","cls","quiz","look","realm","begin"];   /* WO-TECH-7c: no Stats step */
+function show(name){if(name==="stats")name="realm";   /* WO-TECH-7c: a stale "stats" screen falls through to Kingdom */if(name==="menu")freeRotate();if(window.Create&&Create.has(name)){st.screen=name;Create.render(name);return;}if(window.Create)Create.leave();st.screen=name;app.innerHTML=R[name]();var b=app.querySelector(".body");if(b)b.scrollTop=0;
  app.querySelectorAll(".fill").forEach(function(f){requestAnimationFrame(function(){requestAnimationFrame(function(){f.style.width=f.dataset.w+"%";});});});
 mount3d(name);}
 function lookParams(){var A=D.A[st.race],l=st.look;return {race:st.race,sex:st.sex,face:l.face,hair:l.hair,skinHex:A.skin[l.skin][1],eyesHex:A.eyes[l.eyes][1],hcolHex:A.hcol[l.hcol][1]};}

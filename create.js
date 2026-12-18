@@ -4,10 +4,10 @@
 (function(){
 "use strict";
 var D=window.DATA,E=window.Engine,Art=window.Art;
-var STEPS=[["race","Race"],["cls","Class"],["quiz","Questions"],["look","Appearance"],["stats","Stats"],["realm","Kingdom"]];
-var HAS={race:1,cls:1,quiz:1,look:1,stats:1,realm:1,begin:1};
+var STEPS=[["race","Race"],["cls","Class"],["quiz","Questions"],["look","Appearance"],["realm","Kingdom"]];   /* WO-TECH-7c: Stats step removed */
+var HAS={race:1,cls:1,quiz:1,look:1,realm:1,begin:1};
 var SHORT={quiz:"Quiz",look:"Looks",realm:"Realm"};   /* portrait step bar: short labels so none are cut off */
-var SPLIT={cls:1,quiz:1,stats:1,realm:1};   /* portrait: text-heavy steps put the panel on the left 60%, hero on the right 40% */
+var SPLIT={cls:1,quiz:1,realm:1};   /* portrait: text-heavy steps put the panel on the left 60%, hero on the right 40% */
 var A=function(){return window.__app;};
 var st=function(){return A().st;};
 var app=document.getElementById("app");
@@ -34,8 +34,6 @@ var IC={up:'<path d="M6 15l6-6 6 6"/>',down:'<path d="M6 9l6 6 6-6"/>',
  kingdom:'<path d="M4 20V9l4 3 4-6 4 6 4-3v11z"/>',bow:'<path d="M7 3q11 9 0 18"/><path d="M7 3v18"/><path d="M3 12h16M16 9l3 3-3 3"/>',sword:'<path d="M14 4h6v6L9 21l-3-3zM5 15l4 4"/>',book:'<path d="M4 4h7v16H4zM13 4h7v16h-7z"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/>'};
 function ic(n,cls){return '<svg class="ic '+(cls||"")+'" viewBox="0 0 24 24" aria-hidden="true">'+(IC[n]||IC.info)+'</svg>';}
 /* ---------- data helpers */
-var RACEFACT={human:"Humans are the baseline: no stat changes.",dwarf:"Whether they rule a kingdom is rolled at the kingdom step. They have no magic.",tiefling:"Tieflings trade Strength and Constitution for Charisma.",elf:"Elves are quick and wise but less strong.",dragon:"Dragon stat changes are not decided yet.",orc:"Orcs are very strong and tough, less wise and clever."};
-var STATTXT={STR:"Strength: raw power, lifting and striking.",DEX:"Dexterity: speed of hand and foot.",STA:"Stamina: how long you can keep going.",CON:"Constitution: toughness against wounds and illness.",WIS:"Wisdom: judgement and awareness.",INT:"Intelligence: learning and reasoning.",CHA:"Charisma: presence and persuasion."};
 var GROUPTXT={Warrior:"Front-line fighters who win up close.",Rogue:"Quick, quiet and hard to pin down.",Archer:"Strike from range with bow or crossbow.",Mage:"Bend magic to your will."};
 var CLASSTXT={Barbarian:"A furious fighter who hits hard.",Knight:"An armoured soldier sworn to hold the line.",Crook:"A thief and swindler with quick hands.",Scout:"A tireless runner who finds the way.",Military:"A drilled soldier with a bow.",Hunter:"A patient tracker of the wilds.",Nature:"Magic of growth, beasts and weather.",Illusion:"Magic that fools the eye and mind.",Necromancer:"Magic over death and what lies past it."};
 var HAIRNAME={short01:"Close Crop",short02:"Field Crop",short03:"Pixie Cut",short04:"Swept Short",long01:"Long Loose",ponytail01:"High Tail",braid01:"Braided Crown",bob01:"Shoulder Bob",bob02:"Chin Bob",afro01:"Full Curls"};
@@ -51,8 +49,6 @@ function look(){var s=st();if(!s.look||s.look.race!==s.race){s.look=A().defaultL
  ["beard","horns","scar","tattoo","runes","voice"].forEach(function(k){if(l[k]==null)l[k]=0;});if(l.build==null)l.build=0.5;if(l.height==null)l.height=0.5;return l;}
 function params(){var s=st(),Ar=D.A[s.race],l=look();var p={race:s.race,sex:s.sex,cls:s.cls,skinHex:Ar.skin[l.skin][1],eyesHex:Ar.eyes[l.eyes][1],hcolHex:Ar.hcol[l.hcol][1]};
  ["face","hair","beard","horns","scar","tattoo","runes","build","height","adj"].forEach(function(k){p[k]=l[k];});if(s.sex!=="m")p.beard=0;return p;}
-function quizDone(){var s=st();return s.deck&&s.deck.length===8&&s.ans&&s.ans.filter(function(x){return x!=null;}).length===8;}
-function statRows(){var s=st();if(quizDone()&&s.cls)return A().stats();return null;}
 /* ---------- 3D */
 var S3=function(){return window.S3D;};
 function mount3d(){var S=S3();if(!S)return;var host=document.getElementById("c3d");if(!host)return;S.attach(host,"char");refresh3d();}
@@ -88,18 +84,12 @@ function card(icon,title,sub,text,cls){return '<button class="cc-card '+(cls||""
 /* ---------- panels */
 function stepBar(cur){var s=st(),ci=STEPS.findIndex(function(x){return x[0]===cur;});
  return '<nav class="cc-steps glass" aria-label="Creation steps">'+STEPS.map(function(x,i){var done=ui.done[x[0]]&&i!==ci,can=done||i<ci;return '<button class="cc-step'+(i===ci?" cur":"")+(done?" done":"")+'" data-c="goto" data-v="'+x[0]+'"'+(can?"":" disabled")+' aria-current="'+(i===ci?"step":"false")+'"><i>'+(i+1)+'</i><span class="lg">'+x[1]+'</span><span class="sh" aria-hidden="true">'+(SHORT[x[0]]||x[1])+'</span></button>';}).join("")+'</nav>';}
-function summary(){var s=st(),rows=statRows(),hide=s.screen==="quiz",nost=s.screen==="cls",   /* WO-TECH-1: no abilities block while picking a class */
- m=s.race?E.RACE_MOD[s.race]:[0,0,0,0,0,0,0],c=s.cls?E.CLASSES.filter(function(x){return x[1]===s.cls;})[0]:null;
- var grid=E.STATS.map(function(k,i){var v;if(hide)v="?";else if(rows)v=rows[i].total;else{var d=m[i]+(c&&c[2]===k?1:0);v=d?(d>0?"+"+d:"\u2212"+Math.abs(d)):"\u2013";}
-  return '<button class="cc-ab" data-c="tip" data-t="'+E.STAT_NAMES[k]+'" data-x="'+esc(STATTXT[k])+'" data-i="'+k+'"><small>'+k+'</small><b>'+v+'</b></button>';}).join("");
+function summary(){var s=st();   /* WO-TECH-7c: no Abilities block; stats stay hidden and are saved silently */
  return '<div class="cc-sum"><div class="cc-crest">'+(s.race&&Art&&Art.shield?Art.shield(s.race):"")+'</div><h2>'+esc(s.name||"Unnamed")+'</h2>'
  +'<dl><dt>Race</dt><dd>'+(s.race?A().RSING[s.race]+" \u00b7 "+(s.sex==="m"?"Male":"Female"):"Not chosen")+'</dd><dt>Class</dt><dd>'+(s.cls?esc(s.cls):"Not chosen")+'</dd>'
- +'<dt>Kingdom</dt><dd>'+(s.realm?"Kingdom of the "+A().RNAME[s.realm]:"Not chosen")+'</dd></dl>'+(nost?'':'<h3>Abilities</h3><div class="cc-grid">'+grid+'</div>'
- +(hide?'<p class="cc-note">Scores stay hidden until you finish the questions.</p>':(!rows?'<p class="cc-note">Your answers set the base scores.</p>':'')))+'</div>';}
+ +'<dt>Kingdom</dt><dd>'+(s.realm?"Kingdom of the "+A().RNAME[s.realm]:"Not chosen")+'</dd></dl></div>';}
 function optList(items,sel,act){return '<div class="cc-opts" role="listbox">'+items.map(function(it){return '<button role="option" class="cc-opt'+(it[0]===sel?" sel":"")+(it[3]?" off":"")+'" data-c="'+act+'" data-v="'+esc(it[0])+'"'+(it[3]?" disabled":"")+' aria-selected="'+(it[0]===sel)+'">'+(it[2]||"")+'<span>'+esc(it[1])+'</span></button>';}).join("")+'</div>';}
-function rightRace(){var s=st(),sel=s.race||"human";if(!s.race){s.race=sel;}var K=D.K[sel],m=E.RACE_MOD[sel],cards="";
- E.STATS.forEach(function(k,i){if(m[i])cards+=card(k,E.STAT_NAMES[k]+" "+(m[i]>0?"+":"\u2212")+Math.abs(m[i]),"Race bonus","Your race "+(m[i]>0?"adds ":"takes ")+Math.abs(m[i])+" "+(m[i]>0?"to ":"from ")+E.STAT_NAMES[k]+".",m[i]>0?"up":"dn");});
- if(!cards)cards=card("info","No stat changes",sel==="dragon"?"Profile pending":"Balanced",RACEFACT[sel]);
+function rightRace(){var s=st(),sel=s.race||"human";if(!s.race){s.race=sel;}var K=D.K[sel],cards="";   /* WO-TECH-7c: race stat-bonus cards removed */
  cards+=card("kingdom","Kingdom rolled","Homeland","Whether they rule a kingdom is rolled at the kingdom step.");
  if(sel==="dwarf")cards+=card("book","No magic","Restriction","Dwarfs have no magic, so no Mage class is open to them.");
  return '<h3 class="cc-h">Choose your race</h3><div class="cc-igrid" role="listbox" aria-label="Race">'+A().RACES.map(function(r){return '<button class="cc-ig'+(r===sel?" sel":"")+'" data-c="race" data-v="'+r+'" role="option" aria-selected="'+(r===sel)+'"><span class="cc-sh">'+(Art&&Art.shield?Art.shield(r):"")+'</span><span>'+A().RNAME[r]+'</span></button>';}).join("")+'</div>'
@@ -110,10 +100,9 @@ function rightClass(){var s=st(),h='<h3 class="cc-h">Choose your class</h3>',sel
   h+='<div class="cc-grp"><h4>'+ic(g==="Mage"?"book":g==="Archer"?"bow":g==="Rogue"?"eyes":"sword")+g+'</h4>'+optList(cs.map(function(c){return [c[1],c[1],"",dis];}),sel,"cls")+(dis?'<p class="cc-note">Dwarfs have no magic.</p>':"")+'</div>';});
  if(sel){var c=E.CLASSES.filter(function(x){return x[1]===sel;})[0];h+='<div class="cc-desc"><h4>'+esc(sel)+'</h4><p>'+esc(CLASSTXT[sel]+" "+GROUPTXT[c[0]])+'</p></div><div class="cc-cards">'+card(c[0]==="Mage"?"book":c[0]==="Archer"?"bow":c[0]==="Rogue"?"eyes":"sword",c[0],"Class group",GROUPTXT[c[0]])+'</div>';}
  return h;}
-function rightBegin(){var s=st(),A0=A(),S=A0.stats(),c=s.cls?E.CLASSES.filter(function(x){return x[1]===s.cls;})[0]:null;
+function rightBegin(){var s=st(),A0=A(),c=s.cls?E.CLASSES.filter(function(x){return x[1]===s.cls;})[0]:null;
  return '<h3 class="cc-h">Ready to begin</h3><div class="cc-ready"><b class="nm">'+esc(s.name||"Nameless")+'</b>'
  +'<div class="rows"><span>Race</span><b>'+(s.sex==="m"?"Male ":"Female ")+esc((A0.RSING||{})[s.race]||s.race)+'</b><span>Class</span><b>'+esc(s.cls||"")+(c?' <small>('+c[0]+')</small>':'')+'</b><span>Kingdom</span><b>'+(s.realm?esc("Kingdom of the "+A0.RNAME[s.realm]):"Not chosen")+'</b></div>'
- +'<div class="cc-statbox">'+S.map(function(x){return '<div><b>'+x.total+'</b><small>'+esc(x.stat)+'</small></div>';}).join("")+'</div>'
  +'<p class="cc-note">This is where this build ends. Play comes next; your character is saved.</p><small class="cred">Designed and created by SlimeTrail Productions</small></div>';}
 function rightQuiz(){var s=st(),i=s.qi,q=D.Q[s.deck[i]],perm=s.perm[i],cur=s.ans[i];
  return '<h3 class="cc-h">Question '+(i+1)+' of 8</h3><div class="cc-qprog">'+s.deck.map(function(_,k){return '<i class="'+(s.ans[k]!=null?"a":"")+(k===i?" c":"")+'"></i>';}).join("")+'</div>'
@@ -143,18 +132,15 @@ function rightLook(){var s=st(),l=look(),Ar=D.A[s.race],dr=s.race==="dragon",c=u
  else if(c==="tattoo"){h+=arrows("tattoo","Pattern",TATN[l.tattoo],l.tattoo,5)+optList(TATN.map(function(n,i){return [String(i),n];}),String(l.tattoo),"picktat")
    +'<div class="cc-seg"><button class="cc-btn sm'+(!l.runes?" on":"")+'" data-c="runes" data-v="0">Ink</button><button class="cc-btn sm'+(l.runes?" on":"")+'" data-c="runes" data-v="1">Glowing runes</button></div>';}
  else if(c==="voice"){h+=arrows("voice","Voice",VOICEN[l.voice][0],l.voice,4)+'<button class="cc-btn wide" data-c="hear">'+ic("voice")+'Hear this voice</button><p class="cc-note">Uses your phone\u2019s built-in voice.</p>';}
- return '<h3 class="cc-h">'+esc(title)+'</h3>'+h;}
+ return '<label class="cc-name"><span>Name</span><input id="ccname" maxlength="20" value="'+esc(s.name||"")+'" autocomplete="off"><button class="cc-btn sm" data-c="rename">Suggest</button></label><h3 class="cc-h">'+esc(title)+'</h3>'+h;}   /* WO-TECH-7c: name moved here from the removed Stats step */
 function leftLook(){var c=ui.cat;return '<div class="cc-cats" role="tablist">'+cats().map(function(x){return '<button role="tab" class="cc-cat'+(x[0]===c?" sel":"")+'" data-c="cat" data-v="'+x[0]+'" aria-selected="'+(x[0]===c)+'">'+ic(x[0]==="skin"?"skin":x[0])+'<span>'+x[1]+'</span></button>';}).join("")+'</div>';}
-function rightStats(){var s=st(),S=A().stats(),tot=0,h="";
- S.forEach(function(x){tot+=x.total;h+='<div class="cc-stat"><div class="nm">'+ic(x.stat)+'<b>'+E.STAT_NAMES[x.stat]+'</b><em>'+x.total+'</em></div><div class="tr"><div class="fl" style="width:'+(x.total/16*100)+'%"></div><i style="left:'+(9/16*100)+'%"></i></div><small>Answers '+x.fromAnswers+(x.race?" \u00b7 race "+(x.race>0?"+":"\u2212")+Math.abs(x.race):"")+(x.cls?" \u00b7 class +1":"")+'</small></div>';});
- return '<h3 class="cc-h">Your starting stats</h3><label class="cc-name"><span>Name</span><input id="ccname" maxlength="20" value="'+esc(s.name||"")+'" autocomplete="off"><button class="cc-btn sm" data-c="rename">Suggest</button></label>'+h+'<div class="cc-tot"><span>All seven together</span><b>'+tot+'</b></div><p class="cc-note">The mark on each bar is the average of 9.</p>';}
 function rightRealm(){var s=st(),ks=s.kingdoms,sel=s.realm,vw=sel||ks[0],K=D.K[vw];
  return '<h3 class="cc-h">Your starting kingdom</h3>'+optList(ks.map(function(r){return [r,"Kingdom of the "+A().RNAME[r],'<span class="cc-sh">'+(Art&&Art.shield?Art.shield(r):"")+'</span>'];}),sel,"realm")
  +'<div class="cc-desc"><h4>Kingdom of the '+A().RNAME[vw]+'</h4><p>'+esc(K.blurb)+'</p>'+(A().kingdomOf(s.race)?"":'<p class="cc-note">The '+A().RNAME[s.race]+' rule no kingdom here, so you live inside one of these.</p>')+(s.manaProvider==="seepfolk"?'<p class="cc-note">The Dwarfs rule no kingdom here, so the Kingdom of the '+A().RNAME[s.manaRightsKingdom]+' alone trades the Seepfolk\'s magic stone, said to come from an underground kingdom.</p>':"")+'</div>'
  +'<div class="cc-cards">'+card("kingdom","Region","Land",K.region.replace(/ \(.*\)$/,""))+'<button class="cc-card" data-c="hist" data-v="'+vw+'">'+ic("book")+'<span><b>History</b><small>Read the full history</small></span></button></div>';}
 /* ---------- render */
 function render(name){var s=st();closeTip();if(name==="race"&&!s.race){s.race="human";}
- var leftHtml=name==="look"?leftLook():summary(),rightHtml={race:rightRace,cls:rightClass,quiz:rightQuiz,look:rightLook,stats:rightStats,realm:rightRealm,begin:rightBegin}[name]();
+ var leftHtml=name==="look"?leftLook():summary(),rightHtml={race:rightRace,cls:rightClass,quiz:rightQuiz,look:rightLook,realm:rightRealm,begin:rightBegin}[name]();
  var ok=name==="race"?!!s.race:name==="cls"?!!s.cls:name==="quiz"?s.ans[s.qi]!=null:name==="realm"?!!s.realm:true;
  var lbl=name==="quiz"?(s.qi<7?"Next question":"Finish questions"):name==="realm"?"Choose kingdom":"Confirm";
  var ws=wide(),lsh=ui.left==null?(!ws&&name!=="look"):ui.left,rsh=ui.right==null?false:ui.right;if(!ws&&name==="look")lsh=false;
@@ -202,10 +188,9 @@ function confirm(){var s=st(),n=s.screen;ui.done[n]=1;
  if(n==="race"){if(!s.cls||!E.legal(s.race,s.cls))s.cls=null;look();go("cls");}
  else if(n==="cls"){if(!s.deck.length){s.deck=A().drawEight();s.ans=[];s.qi=0;s.perm=s.deck.map(function(){return A().shuffle([0,1,2,3]);});}else s.qi=0;go("quiz");}
  else if(n==="quiz"){if(s.qi<7){s.qi++;rerender();}else{ui.done.quiz=1;look();go("look");}}
- else if(n==="look"){go("stats");}
- else if(n==="stats"){go("realm");}
+ else if(n==="look"){go("realm");}   /* WO-TECH-7c: Appearance goes straight to Kingdom */
  else if(n==="realm"){A().grabPortrait();go("begin");}}
-function back(){var s=st(),n=s.screen;if(n==="race")go("menu");else if(n==="cls")go("race");else if(n==="quiz"){if(s.qi>0){s.qi--;rerender();}else go("cls");}else if(n==="look"){s.qi=7;go("quiz");}else if(n==="stats")go("look");else if(n==="realm")go("stats");}
+function back(){var s=st(),n=s.screen;if(n==="race")go("menu");else if(n==="cls")go("race");else if(n==="quiz"){if(s.qi>0){s.qi--;rerender();}else go("cls");}else if(n==="look"){s.qi=7;go("quiz");}else if(n==="realm")go("look");else if(n==="begin"&&!s.fromContinue)go("realm");}   /* WO-TECH-7c: Back from Begin returns to Kingdom */
 function speak(){var l=look(),v=VOICEN[l.voice],S=S3();var line="I have walked a long road to stand here.";
  try{if(window.speechSynthesis){speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(line);u.pitch=v[1]*(st().sex==="f"?1.25:1);u.rate=v[2];speechSynthesis.speak(u);}}catch(e){}
  if(S)S.char.speak(2.4);}
