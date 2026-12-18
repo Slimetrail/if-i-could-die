@@ -13,7 +13,7 @@ import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { makeCharStage } from "./charstage.js?v=13";
+import { makeCharStage } from "./charstage.js?v=14";
 
 const DPR = Math.min(window.devicePixelRatio || 1, 3);
 const canvas = document.createElement("canvas");

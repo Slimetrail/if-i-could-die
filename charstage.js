@@ -373,7 +373,7 @@ export function makeCharStage(ctx) {
     "float wrapNL = saturate( ( dot( geometryNormal, directLight.direction ) + 0.45 ) / 1.45 ); vec3 irradiance = ( dotNL + uSSS * vec3( 0.95, 0.38, 0.22 ) * max( 0.0, wrapNL - dotNL ) ) * directLight.color;");
   function skinMat(race, src) {
     const dr = race === "dragon";
-    const m = new THREE.MeshPhysicalMaterial({ roughness: dr ? 0.68 : 0.72, metalness: 0, envMapIntensity: 0.55, sheen: dr ? 0.15 : 0.18, sheenRoughness: 0.65, sheenColor: hex(dr ? "#9aa880" : "#ff8a6a"), clearcoat: dr ? 0.12 : 0.0, clearcoatRoughness: 0.55,
+    const m = new THREE.MeshPhysicalMaterial({ roughness: dr ? 0.8 : 0.85, metalness: 0, envMapIntensity: 0.35, specularIntensity: 0.0, sheen: 0.0, sheenRoughness: 0.65, sheenColor: hex(dr ? "#9aa880" : "#ff8a6a"), clearcoat: dr ? 0.12 : 0.0, clearcoatRoughness: 0.55,   // WO-TECH-8b: zero dielectric specular kills the pinpoint GGX sparkles on fingers/face that bloom turned into fireballs
       map: dr ? SCALE.a : (src.map || null), normalMap: dr ? SCALE.n : PORES, roughnessMap: dr ? SCALE.r : null, emissive: new THREE.Color(0, 0, 0), emissiveIntensity: 1.6 });
     if (dr) { m.normalScale.set(0.7, 0.7); m.clearcoat = 0.1; } else { m.normalScale.set(0.2, 0.2); }
     m.userData.nrep = { value: dr ? 8.0 : 24.0 }; m.userData.sss = { value: dr ? 0.18 : 0.22 };
@@ -382,7 +382,7 @@ export function makeCharStage(ctx) {
       s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uOver; uniform float uRep; uniform float uTintK; uniform float uNRep; uniform float uSSS;").replace("#include <lights_physical_pars_fragment>", SSS_CHUNK)
         .replace("#include <map_fragment>", "#ifdef USE_MAP\n vec4 texelColor = texture2D( map, vMapUv*uRep ); float tl=dot(texelColor.rgb,vec3(0.299,0.587,0.114)); diffuseColor.rgb *= mix(texelColor.rgb, vec3(tl*1.05), uTintK);\n vec4 ov=texture2D(uOver, vMapUv); diffuseColor.rgb=mix(diffuseColor.rgb, ov.rgb, ov.a);\n#endif")
         .replace("#include <normal_fragment_maps>", "#ifdef USE_NORMALMAP_TANGENTSPACE\n vec3 mapN = texture2D( normalMap, vNormalMapUv*uNRep ).xyz * 2.0 - 1.0; mapN.xy *= normalScale; normal = normalize( tbn * mapN );\n#endif")
-        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = roughness;\n#ifdef USE_ROUGHNESSMAP\n roughnessFactor *= texture2D( roughnessMap, vRoughnessMapUv*uRep ).g;\n#else\n roughnessFactor *= 0.9 + 0.35 * (1.0 - texture2D( normalMap, vNormalMapUv*uNRep ).b) * 6.0;\n#endif")
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = roughness;\n#ifdef USE_ROUGHNESSMAP\n roughnessFactor *= texture2D( roughnessMap, vRoughnessMapUv*uRep ).g;\n#else\n roughnessFactor *= 1.0;   // WO-TECH-8b: constant matte roughness; the old pore-blue modulation drove pit texels glossy and sparkled into bloom under key 3.2\n#endif")
         .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.03,0.01,0.006);"); };
     m.customProgramCacheKey = () => "skin" + race; return m; }
   function offsetGeo(geo, d) {
@@ -699,9 +699,31 @@ export function makeCharStage(ctx) {
     const socketFrame = () => {   // today's props are modelled tip +Y; the socket frame wants tip +X and the working face +Z, origin at the grip. This adapter goes away when props are authored to the contract.
       const len = GEAR_REAL_LEN[kind], k = p.len && len ? len / p.len : 1; fit(k);
       adapter.quaternion.setFromAxisAngle(_gzAxis, -Math.PI / 2); if (kind === "bow") adapter.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(_gyAxis, Math.PI));   // bow belly is modelled toward -Z
-      const grip = kind === "bow" ? 0.62 : GEAR_GRIP[kind] * (p.len || 1); adapter.position.set(-grip * k, 0, 0);
+      const grip = kind === "bow" ? 0.62 : GEAR_GRIP[kind] * (p.len || 1); adapter.position.set(-grip * k, 0, 0); adapter.userData.plen = p.len || 1; adapter.userData.gk = k;
     };
     return { holder, legacy, socketFrame };
+  }
+  // WO-TECH-8b: each race's SOCKET_grip_* has its own rest orientation, so a fixed adapter made staves lean across the torso and axes swing behind the arm.
+  // Keep the mounted node identity (socket contract) and re-aim only the adapter child in world space every frame:
+  //   staff -> shaft straight up (world +Y), orb on top; bow -> bow length vertical; axe/hatchet -> head end down and slightly forward, blade facing outward.
+  const _ga = new THREE.Vector3(), _gb = new THREE.Vector3(), _gc = new THREE.Vector3(), _gq = new THREE.Quaternion(), _gm = new THREE.Matrix4();
+  function alignHandGear(m) {
+    const rec = m && m.mounts && m.mounts[CLASS_GEAR_SLOT]; if (!rec || rec.stowed || rec.mode !== "socket" || !rec.obj.parent) return;
+    const holder = rec.obj, ad = holder.getObjectByName("frame"); if (!ad) return;
+    holder.parent.updateWorldMatrix(true, false);
+    const kind = rec.kind, up = kind === "staff" || kind === "bow";
+    _ga.set(0, up ? 1 : -0.92, up ? 0 : 0.39).normalize();
+    holder.parent.getWorldQuaternion(_gq).invert(); _ga.applyQuaternion(_gq).normalize();
+    _gc.set(kind === "bow" ? 0 : 1, 0, 0);
+    if (kind !== "bow") { const hr = m.sockets && m.sockets.SOCKET_grip_r; _gc.set(hr && hr.getWorldPosition(_gb).x < 0 ? -1 : 1, 0, 0); }
+    else _gc.set(0, 0, 1);
+    _gc.applyQuaternion(_gq); _gc.addScaledVector(_ga, -_gc.dot(_ga));
+    if (_gc.lengthSq() < 1e-6) { _gc.set(0, 0, 1).addScaledVector(_ga, -_ga.z); }
+    _gc.normalize();
+    _gb.crossVectors(_gc, _ga).normalize();
+    _gm.makeBasis(_gc, _ga, _gb); ad.quaternion.setFromRotationMatrix(_gm);
+    const grip = kind === "bow" ? 0.62 : (GEAR_GRIP[kind] || 0) * (ad.userData.plen || 1);
+    ad.position.copy(_ga).multiplyScalar(-grip * ad.scale.x);
   }
   function mountClassGear(m, kind, b, mode) {
     const stowed = mode === "stow", sk = GEAR_SOCKETS[kind];
@@ -765,6 +787,13 @@ export function makeCharStage(ctx) {
     birds.forEach((b) => { b.position.copy(fc).add(b.userData.o); const f = Math.sin(t * 8 + b.userData.p) * 0.5; const ps = b.geometry.attributes.position; ps.setY(0, 0.3 + f); ps.setY(3, 0.3 + f); ps.needsUpdate = true; b.rotation.y = Math.PI / 2; });
     if (fade) { fade.t = Math.min(1, fade.t + dt / 0.35); const e = fade.t * fade.t * (3 - 2 * fade.t); setAlpha(fade.old, 1 - e); setAlpha(fade.nw, e); if (fade.t >= 1) { root.remove(fade.old.root); setAlpha(fade.old, 1); setAlpha(fade.nw, 1); fade = null; } }
     if (cur && cur.hero) heroUpdate(cur, dt, t);
+    if (cur && cur.mounts && cur.mounts[CLASS_GEAR_SLOT]) {
+      const gr = cur.mounts[CLASS_GEAR_SLOT], rs = reactCtl ? reactCtl.state() : null;
+      const rc = rs && rs.current ? rs.current.clip : null, oc = rs && rs.outgoing ? rs.outgoing.clip : null;
+      const emptyHand = (c) => !!c && c !== "QR06";
+      gr.obj.visible = gr.stowed ? true : !(emptyHand(rc) || (!rc && emptyHand(oc)));
+      alignHandGear(cur);
+    }
     const reactPlaying = !!(reactCtl && reactCtl.isActive && reactCtl.isActive());
     if (cur && !reactPlaying && !cur.raceIdleLoaded && cur.bones && Object.keys(cur.bones).length) {
       const m = cur, bn = (n) => bone(m, n);
