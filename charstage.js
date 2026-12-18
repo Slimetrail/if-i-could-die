@@ -120,14 +120,15 @@ export function makeCharStage(ctx) {
   const hemi = new THREE.HemisphereLight(hex("#cfe0ff"), hex("#4a4232"), 0.45);
   scene.add(key, key.target, fill, rim, hemi);
   // far-scene sun shadow (ruin + trees do not need it; the key shadow is framed tightly on the character and ledge)
+  // WO-TECH-6c-light: day key 3.8->3.2, day rim 2.4->1.6, day environmentIntensity 0.9->0.7 (blown-out shoulder/hair highlights); night values unchanged
   function applyTime() {
     const day = timeMode === "day";
     scene.background = day ? skyDay : skyNight; scene.environment = day ? envDay : envNight;
-    scene.backgroundIntensity = day ? 1.0 : 1.0; scene.environmentIntensity = day ? 0.9 : 0.55;
+    scene.backgroundIntensity = day ? 1.0 : 1.0; scene.environmentIntensity = day ? 0.7 : 0.55;
     scene.fog.color.copy(day ? FOGDAY : FOGNIGHT); scene.fog.density = day ? 0.0042 : 0.006;
-    key.color.set(day ? "#ffc98e" : "#a8bfff"); key.intensity = day ? 3.8 : 1.15; key.position.set(day ? 3.6 : -2.6, day ? 3.6 : 4.8, day ? 2.6 : 1.2);
+    key.color.set(day ? "#ffc98e" : "#a8bfff"); key.intensity = day ? 3.2 : 1.15; key.position.set(day ? 3.6 : -2.6, day ? 3.6 : 4.8, day ? 2.6 : 1.2);
     fill.color.set(day ? "#a9c2ff" : "#5d6f9c"); fill.intensity = day ? 0.9 : 0.35; fill.position.set(-3.5, 1.8, 2.5);
-    rim.color.set(day ? "#fff0dc" : "#9fb8ff"); rim.intensity = day ? 2.4 : 2.2; rim.position.set(-1.8, 2.6, -3.6);
+    rim.color.set(day ? "#fff0dc" : "#9fb8ff"); rim.intensity = day ? 1.6 : 2.2; rim.position.set(-1.8, 2.6, -3.6);
     hemi.color.set(day ? "#cfe0ff" : "#33405e"); hemi.groundColor.set(day ? "#4a4232" : "#120f0c"); hemi.intensity = day ? 0.45 : 0.25;
     fireLight.intensity = day ? 0.0 : 9; fireM.uniforms.uOn.value = day ? 0.35 : 1.0;
     motesM.color.set(day ? "#fff4d6" : "#d6ff8a"); motesM.size = day ? 0.018 : 0.03; motesM.opacity = day ? 0.45 : 0.85;
