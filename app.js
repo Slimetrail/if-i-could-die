@@ -8,7 +8,7 @@ var $=function(s){return document.querySelector(s);};
 var app=$("#app"),modal=$("#modal");
 var SK="iicdiw.save",DK="iicdiw.deck";
 var STEPS=["Race","Class","Questions","Appearance","Stats","Kingdom","Begin"];
-var st={screen:"menu",seed:0,count:0,kingdoms:[],manaProvider:null,manaEnclaves:[],manaEnclaveState:{},realm:null,race:null,cls:null,deck:[],ans:[],qi:0,perm:[],look:null,name:"",sex:"m",fromContinue:false};
+var st={screen:"menu",seed:0,count:0,kingdoms:[],manaProvider:null,manaRightsKingdom:null,manaTradeState:{},realm:null,race:null,cls:null,deck:[],ans:[],qi:0,perm:[],look:null,name:"",sex:"m",fromContinue:false};
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function lsGet(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
@@ -116,7 +116,7 @@ R.begin=function(){
 R.realm=function(){
  var ks=st.kingdoms,sel=st.realm,vw=st.view||sel||ks[0];
  return '<div class="scr">'+stepHdr(5,"Your starting kingdom",true)+'<div class="stage kstage" id="k3d"><div class="tag">'+(vw?"Kingdom of the "+RNAME[vw]:"")+'</div></div><div class="body">'
-+'<p class="lede">'+st.count+' kingdoms hold this world. Pick the one you start in. Their rulers are for you to find out in play.'+(kingdomOf(st.race)?"":" Your people, the "+RNAME[st.race]+", rule no kingdom in this world, so you live inside one of these.")+'</p>'+(st.manaProvider==="seepfolk"?'<p class="cc-note">'+SEEPNOTE+'</p>':"")+'<div class="cnt" style="gap:12px">'
++'<p class="lede">'+st.count+' kingdoms hold this world. Pick the one you start in. Their rulers are for you to find out in play.'+(kingdomOf(st.race)?"":" Your people, the "+RNAME[st.race]+", rule no kingdom in this world, so you live inside one of these.")+'</p>'+(st.manaProvider==="seepfolk"?'<p class="cc-note">'+seepNote()+'</p>':"")+'<div class="cnt" style="gap:12px">'
  +ks.map(function(r){return kcard(r,sel===r);}).join("")+'</div><div class="note">PLACEHOLDER: kingdom names. Which races rule is rolled here with a simple seed; the real world roll comes with world generation.</div></div>'
  +bar('<button class="btn pri'+(sel?"":" dis")+'" data-act="next" '+(sel?"":"disabled")+'>Choose kingdom</button>')+'</div>';};
 /* ---- flow ---- */
@@ -155,34 +155,33 @@ function freeRotate(){var de=document.documentElement;de.classList.remove("need-
 function newGame(){st.seed=(Math.random()*4294967296)>>>0;st.count=0;st.kingdoms=[];st.realm=null;st.race=null;st.cls=null;st.deck=[];st.ans=[];st.look=null;st.name="";st.sex="m";st.fromContinue=false;st.portrait=null;st.view=null;rollWorld();show("race");}
 /* WO-TECH-7 (Jeremy t2642u, WO-DES-WORLD-1): the world seed alone decides how many kingdoms (3 or 4, 50/50) and which
    races rule them, drawn uniformly from all 6 races. The Dwarf kingdom is no longer forced. */
-var SEEPNOTE="The Dwarfs rule no kingdom here, so the Seepfolk dig the magic stone from the seams between these lands.";
+function seepNote(){return "The Dwarfs rule no kingdom here, so the Kingdom of the "+RNAME[st.manaRightsKingdom]+" alone trades the Seepfolk's magic stone, said to come from an underground kingdom.";}
 function rollWorld(){var r=mul32(st.seed);
  st.count=r()<0.5?3:4;
  var pool=RACES.slice(),pick=[];
  while(pick.length<st.count){var k=Math.floor(r()*pool.length);pick.push(pool.splice(k,1)[0]);}
  st.kingdoms=RACES.filter(function(x){return pick.indexOf(x)>=0;});
- seedMana();}
-/* Magic-stone provider (WO-DES-WORLD-1 section 2 and 4): Dwarfs when they rule a kingdom, otherwise the Seepfolk.
-   Seepfolk enclaves sit on the neutral border seams: the rolled kingdoms are laid out in a ring in RACES order, and there is
-   one enclave per bordering pair (3 or 4, always >= 2). Placement is fixed by the seed because the kingdoms are. */
-function seedMana(){st.manaProvider=kingdomOf("dwarf")?"dwarf":"seepfolk";st.manaEnclaves=[];st.manaEnclaveState={};
- if(st.manaProvider!=="seepfolk")return;
- var ks=st.kingdoms,n=ks.length,pairs=[];
- for(var i=0;i<n;i++)pairs.push([ks[i],ks[(i+1)%n]]);
- var w=0;while(pairs.length<2){pairs.push(["wilderness","seam"+w]);w++;}
- pairs.forEach(function(pr,i){var id="seep-"+(i+1)+"-"+pr[0]+"-"+pr[1];
-  st.manaEnclaves.push({id:id,pair:pr,kind:pr[0]==="wilderness"?"wilderness":"border"});
-  st.manaEnclaveState[id]={stock:"full",hostile:false,frontClosed:false};});}
-function save(){var S=stats();lsSet(SK,{v:1,name:st.name,race:st.race,cls:st.cls,realm:st.realm,count:st.count,seed:st.seed,kingdoms:st.kingdoms,sex:st.sex,look:st.look,deck:st.deck,ans:st.ans,stats:S.map(function(s){return s.total;}),manaProvider:st.manaProvider,manaEnclaves:st.manaEnclaves,manaEnclaveState:st.manaEnclaveState});}
+ seedMana(r);}
+/* Magic-stone provider (WO-DES-WORLD-1 v2, Jeremy t2646u): Dwarfs when they rule a kingdom, otherwise the Seepfolk.
+   On a Seepfolk seed exactly one rolled ruling kingdom holds the sole trade rights, picked uniformly from st.kingdoms
+   with the next draw of the world-seed PRNG r. v1 enclave fields (manaEnclaves, manaEnclaveState) are removed. */
+function freshTrade(){return {stock:"full",pinched:{},playerBanned:false};}
+function seedMana(r){st.manaProvider=kingdomOf("dwarf")?"dwarf":"seepfolk";
+ delete st.manaEnclaves;delete st.manaEnclaveState;
+ if(st.manaProvider==="dwarf"){st.manaRightsKingdom="dwarf";st.manaTradeState={};return;}
+ if(!r){r=mul32(st.seed);r();for(var q=0;q<st.count;q++)r();}   /* load path: replay the roll's draws so the rights pick uses the same stream position */
+ var ks=st.kingdoms;st.manaRightsKingdom=ks[Math.floor(r()*ks.length)];
+ st.manaTradeState=freshTrade();}
+function save(){var S=stats();lsSet(SK,{v:1,name:st.name,race:st.race,cls:st.cls,realm:st.realm,count:st.count,seed:st.seed,kingdoms:st.kingdoms,sex:st.sex,look:st.look,deck:st.deck,ans:st.ans,stats:S.map(function(s){return s.total;}),manaProvider:st.manaProvider,manaRightsKingdom:st.manaRightsKingdom,manaTradeState:st.manaTradeState});}
 function load(){var s=lsGet(SK);if(!s)return false;st.name=s.name;st.race=s.race;st.cls=s.cls;st.realm=s.realm;st.count=s.count;st.seed=s.seed;st.kingdoms=s.kingdoms;st.sex=s.sex;st.look=s.look;st.deck=s.deck;st.ans=s.ans;st.fromContinue=true;
- /* WO-TECH-7: older saves lack the mana fields. Keep the saved kingdoms (an old world keeps its roll) and restore or rebuild the provider from them. */
+ /* WO-TECH-7b: migrates 8a035016 saves (no mana fields) and v1 dd2257ac saves (enclave fields). Saved kingdoms, count, seed and realm are kept as saved. */
  if(!Array.isArray(st.kingdoms))st.kingdoms=[];
- var savedP=s.manaProvider==="dwarf"||s.manaProvider==="seepfolk"?s.manaProvider:null;
  seedMana();
- if(savedP&&savedP===st.manaProvider){
-  if(Array.isArray(s.manaEnclaves))st.manaEnclaves=s.manaEnclaves;
-  if(s.manaEnclaveState&&typeof s.manaEnclaveState==="object")st.manaEnclaveState=s.manaEnclaveState;}
- if(st.manaProvider==="dwarf"){st.manaEnclaves=[];st.manaEnclaveState={};}
+ if(st.manaProvider==="seepfolk"){
+  if(typeof s.manaRightsKingdom==="string"&&st.kingdoms.indexOf(s.manaRightsKingdom)>=0)st.manaRightsKingdom=s.manaRightsKingdom;
+  var t=s.manaTradeState;
+  if(t&&typeof t==="object"&&!Array.isArray(t)&&typeof t.stock==="string"&&t.pinched&&typeof t.pinched==="object"&&!Array.isArray(t.pinched)&&typeof t.playerBanned==="boolean")
+   st.manaTradeState={stock:t.stock,pinched:t.pinched,playerBanned:t.playerBanned};}
  return true;}
 function dlg(title,text,btns){modal.hidden=false;modal.innerHTML='<div class="box" role="dialog" aria-modal="true"><h3>'+esc(title)+'</h3><p>'+esc(text)+'</p><div class="row">'+btns+'</div></div>';}
 function openHist(r){var K=D.K[r],P=D.P&&D.P[r];if(!P)return;var el=$("#hpanel");if(!el){el=document.createElement("div");el.id="hpanel";el.className="hpanel";document.body.appendChild(el);}
