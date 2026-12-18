@@ -34,7 +34,7 @@ var IC={up:'<path d="M6 15l6-6 6 6"/>',down:'<path d="M6 9l6 6 6-6"/>',
  kingdom:'<path d="M4 20V9l4 3 4-6 4 6 4-3v11z"/>',bow:'<path d="M7 3q11 9 0 18"/><path d="M7 3v18"/><path d="M3 12h16M16 9l3 3-3 3"/>',sword:'<path d="M14 4h6v6L9 21l-3-3zM5 15l4 4"/>',book:'<path d="M4 4h7v16H4zM13 4h7v16h-7z"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/>'};
 function ic(n,cls){return '<svg class="ic '+(cls||"")+'" viewBox="0 0 24 24" aria-hidden="true">'+(IC[n]||IC.info)+'</svg>';}
 /* ---------- data helpers */
-var RACEFACT={human:"Humans are the baseline: no stat changes.",dwarf:"Dwarfs always rule a kingdom. They have no magic.",tiefling:"Tieflings trade Strength and Constitution for Charisma.",elf:"Elves are quick and wise but less strong.",dragon:"Dragon stat changes are not decided yet.",orc:"Orcs are very strong and tough, less wise and clever."};
+var RACEFACT={human:"Humans are the baseline: no stat changes.",dwarf:"Whether they rule a kingdom is rolled at the kingdom step. They have no magic.",tiefling:"Tieflings trade Strength and Constitution for Charisma.",elf:"Elves are quick and wise but less strong.",dragon:"Dragon stat changes are not decided yet.",orc:"Orcs are very strong and tough, less wise and clever."};
 var STATTXT={STR:"Strength: raw power, lifting and striking.",DEX:"Dexterity: speed of hand and foot.",STA:"Stamina: how long you can keep going.",CON:"Constitution: toughness against wounds and illness.",WIS:"Wisdom: judgement and awareness.",INT:"Intelligence: learning and reasoning.",CHA:"Charisma: presence and persuasion."};
 var GROUPTXT={Warrior:"Front-line fighters who win up close.",Rogue:"Quick, quiet and hard to pin down.",Archer:"Strike from range with bow or crossbow.",Mage:"Bend magic to your will."};
 var CLASSTXT={Barbarian:"A furious fighter who hits hard.",Knight:"An armoured soldier sworn to hold the line.",Crook:"A thief and swindler with quick hands.",Scout:"A tireless runner who finds the way.",Military:"A drilled soldier with a bow.",Hunter:"A patient tracker of the wilds.",Nature:"Magic of growth, beasts and weather.",Illusion:"Magic that fools the eye and mind.",Necromancer:"Magic over death and what lies past it."};
@@ -100,7 +100,7 @@ function optList(items,sel,act){return '<div class="cc-opts" role="listbox">'+it
 function rightRace(){var s=st(),sel=s.race||"human";if(!s.race){s.race=sel;}var K=D.K[sel],m=E.RACE_MOD[sel],cards="";
  E.STATS.forEach(function(k,i){if(m[i])cards+=card(k,E.STAT_NAMES[k]+" "+(m[i]>0?"+":"\u2212")+Math.abs(m[i]),"Race bonus","Your race "+(m[i]>0?"adds ":"takes ")+Math.abs(m[i])+" "+(m[i]>0?"to ":"from ")+E.STAT_NAMES[k]+".",m[i]>0?"up":"dn");});
  if(!cards)cards=card("info","No stat changes",sel==="dragon"?"Profile pending":"Balanced",RACEFACT[sel]);
- cards+=card("kingdom",sel==="dwarf"?"Always a kingdom":"Kingdom rolled","Homeland",sel==="dwarf"?"Dwarfs always rule a kingdom.":"Whether they rule a kingdom is rolled at the kingdom step.");
+ cards+=card("kingdom","Kingdom rolled","Homeland","Whether they rule a kingdom is rolled at the kingdom step.");
  if(sel==="dwarf")cards+=card("book","No magic","Restriction","Dwarfs have no magic, so no Mage class is open to them.");
  return '<h3 class="cc-h">Choose your race</h3><div class="cc-igrid" role="listbox" aria-label="Race">'+A().RACES.map(function(r){return '<button class="cc-ig'+(r===sel?" sel":"")+'" data-c="race" data-v="'+r+'" role="option" aria-selected="'+(r===sel)+'"><span class="cc-sh">'+(Art&&Art.shield?Art.shield(r):"")+'</span><span>'+A().RNAME[r]+'</span></button>';}).join("")+'</div>'
  +'<div class="cc-seg" role="group" aria-label="Body"><button class="cc-btn sm'+(s.sex==="m"?" on":"")+'" data-c="sex" data-v="m">Male</button><button class="cc-btn sm'+(s.sex==="f"?" on":"")+'" data-c="sex" data-v="f">Female</button></div>'
@@ -149,9 +149,8 @@ function rightStats(){var s=st(),S=A().stats(),tot=0,h="";
  S.forEach(function(x){tot+=x.total;h+='<div class="cc-stat"><div class="nm">'+ic(x.stat)+'<b>'+E.STAT_NAMES[x.stat]+'</b><em>'+x.total+'</em></div><div class="tr"><div class="fl" style="width:'+(x.total/16*100)+'%"></div><i style="left:'+(9/16*100)+'%"></i></div><small>Answers '+x.fromAnswers+(x.race?" \u00b7 race "+(x.race>0?"+":"\u2212")+Math.abs(x.race):"")+(x.cls?" \u00b7 class +1":"")+'</small></div>';});
  return '<h3 class="cc-h">Your starting stats</h3><label class="cc-name"><span>Name</span><input id="ccname" maxlength="20" value="'+esc(s.name||"")+'" autocomplete="off"><button class="cc-btn sm" data-c="rename">Suggest</button></label>'+h+'<div class="cc-tot"><span>All seven together</span><b>'+tot+'</b></div><p class="cc-note">The mark on each bar is the average of 9.</p>';}
 function rightRealm(){var s=st(),ks=s.kingdoms,sel=s.realm,vw=sel||ks[0],K=D.K[vw];
- return '<h3 class="cc-h">Your starting kingdom</h3><div class="cc-seg"><button class="cc-btn sm'+(s.count===3?" on":"")+'" data-c="count" data-v="3">3 kingdoms</button><button class="cc-btn sm'+(s.count===4?" on":"")+'" data-c="count" data-v="4">4 kingdoms</button></div>'
- +optList(ks.map(function(r){return [r,"Kingdom of the "+A().RNAME[r],'<span class="cc-sh">'+(Art&&Art.shield?Art.shield(r):"")+'</span>'];}),sel,"realm")
- +'<div class="cc-desc"><h4>Kingdom of the '+A().RNAME[vw]+'</h4><p>'+esc(K.blurb)+'</p>'+(A().kingdomOf(s.race)?"":'<p class="cc-note">The '+A().RNAME[s.race]+' rule no kingdom here, so you live inside one of these.</p>')+'</div>'
+ return '<h3 class="cc-h">Your starting kingdom</h3>'+optList(ks.map(function(r){return [r,"Kingdom of the "+A().RNAME[r],'<span class="cc-sh">'+(Art&&Art.shield?Art.shield(r):"")+'</span>'];}),sel,"realm")
+ +'<div class="cc-desc"><h4>Kingdom of the '+A().RNAME[vw]+'</h4><p>'+esc(K.blurb)+'</p>'+(A().kingdomOf(s.race)?"":'<p class="cc-note">The '+A().RNAME[s.race]+' rule no kingdom here, so you live inside one of these.</p>')+(s.manaProvider==="seepfolk"?'<p class="cc-note">The Dwarfs rule no kingdom here, so the Seepfolk dig the magic stone from the seams between these lands.</p>':"")+'</div>'
  +'<div class="cc-cards">'+card("kingdom","Region","Land",K.region.replace(/ \(.*\)$/,""))+'<button class="cc-card" data-c="hist" data-v="'+vw+'">'+ic("book")+'<span><b>History</b><small>Read the full history</small></span></button></div>';}
 /* ---------- render */
 function render(name){var s=st();closeTip();if(name==="race"&&!s.race){s.race="human";}
@@ -229,7 +228,6 @@ document.addEventListener("click",function(e){var t=e.target.closest("[data-c]")
  else if(a==="hear")speak();
  else if(a==="rand"){l=look();var r=function(n){return Math.floor(Math.random()*n);};l.face=r(10);l.hair=r(5);l.skin=r(10);l.eyes=r(10);l.hcol=r(10);l.beard=r(4);l.horns=r(3);l.scar=Math.random()<0.4?r(5):0;l.tattoo=Math.random()<0.4?r(5):0;l.runes=r(2);l.build=Math.random();l.height=Math.random();l.adj={jaw:Math.random()*1.2-0.4,nose:Math.random()*1.2-0.4,brow:Math.random()*1.2-0.4,cheek:Math.random()*1.2-0.4};rerender();}
  else if(a==="rename"){s.name=A().nameFor(s.race);rerender();}
- else if(a==="count"){if(s.count!==+v){s.count=+v;s.realm=null;A().rollWorld();}rerender();}
  else if(a==="realm"){s.realm=v;rerender();}
  else if(a==="hist"){A().openHist(v);}
 });

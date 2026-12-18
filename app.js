@@ -8,7 +8,7 @@ var $=function(s){return document.querySelector(s);};
 var app=$("#app"),modal=$("#modal");
 var SK="iicdiw.save",DK="iicdiw.deck";
 var STEPS=["Race","Class","Questions","Appearance","Stats","Kingdom","Begin"];
-var st={screen:"menu",seed:0,count:0,kingdoms:[],realm:null,race:null,cls:null,deck:[],ans:[],qi:0,perm:[],look:null,name:"",sex:"m",fromContinue:false};
+var st={screen:"menu",seed:0,count:0,kingdoms:[],manaProvider:null,manaEnclaves:[],manaEnclaveState:{},realm:null,race:null,cls:null,deck:[],ans:[],qi:0,perm:[],look:null,name:"",sex:"m",fromContinue:false};
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function lsGet(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
@@ -56,10 +56,6 @@ R.menu=function(){
  +'<div class="foot"><span id="updst" role="status"></span>SlimeTrail Productions · Build 3 · v<span class="appver">5.4</span> · <span style="white-space:nowrap">works offline</span></div></div></div></div>';};
 R.credits=function(){return '<div class="scr">'+'<div class="hdr"><button class="btn back" data-act="menu" aria-label="Back">&#8592;</button><div class="ttl"><small>Menu</small><b>Credits</b></div></div><div class="body"><div class="detail"><h4>Credits</h4><p>Designed and created by SlimeTrail Productions.</p><p>3D scans, textures and skies: Poly Haven (CC0). Human base meshes, skins, eyes and hair: MakeHuman / MPFB system assets (CC0). Rendering: three.js (MIT). Fonts: Atkinson Hyperlegible and Cinzel (SIL OFL).</p></div></div></div>';};
 R.settings=function(){return '<div class="scr">'+'<div class="hdr"><button class="btn back" data-act="menu" aria-label="Back">&#8592;</button><div class="ttl"><small>Menu</small><b>Settings</b></div></div><div class="body"><div class="detail"><h4>Settings</h4><p>Settings are a stub in this build. Sound, text size and controls arrive in a later build.</p><div class="note">PLACEHOLDER: no settings yet.</div></div><div class="credit">Designed and created by SlimeTrail Productions</div></div></div>';};
-R._oldcount=function(){
- return '<div class="scr">'+stepHdr(0,"How many kingdoms?",true)+'<div class="body"><p class="lede">Pick how many kingdoms share the world. The count is locked once you continue.</p><div class="cnt">'
- +[3,4].map(function(n){return '<button class="card'+(st.count===n?" sel":"")+'" data-act="count" data-v="'+n+'"><b>'+n+'</b><div><em>'+n+' kingdoms</em><span>'+(n===3?"Fewer realms, wider borders.":"More realms, tighter borders.")+'</span></div></button>';}).join("")
- +'</div></div>'+bar('<button class="btn pri'+(st.count?"":" dis")+'" data-act="next" '+(st.count?"":"disabled")+'>Continue</button>')+'</div>';};
 function kcard(r,sel){var b=Art.BANNER[r],K=D.K[r],sh=(b.t==="#FFFFFF"?";text-shadow:0 1px 0 #1A1A1A,0 0 3px #1A1A1A":"");
  return '<div class="card kcard'+(sel?" sel":"")+'"><div class="ban" style="background:'+b.c+';color:'+b.t+sh+'"><button class="bopen" data-act="hist" data-v="'+r+'" aria-label="Read the history of the Kingdom of the '+RNAME[r]+'">'+Art.shield(r)+'<div><h3>Kingdom of the '+RNAME[r]+'</h3><small>Region type: '+esc(K.region.replace(/ \(.*\)$/,""))+'</small><span class="hist"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h5l1 1 1-1h5v11H9l-1 1-1-1H2z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 3v10" stroke="currentColor" stroke-width="1.4"/></svg>History</span></div></button></div><button class="txt" data-act="realm" data-v="'+r+'" style="all:unset;display:block;box-sizing:border-box;width:100%;padding:10px 12px 12px;background:var(--ui2);font-size:15px;line-height:20px;cursor:pointer;min-height:48px">'+esc(K.blurb)+'<span style="display:block;margin-top:8px;font-weight:700;color:var(--bone)">'+(sel?"Chosen":"Choose this kingdom")+'</span></button></div>';}
 R._oldrealm=function(){
@@ -71,10 +67,10 @@ function modChips(r){var m=E.RACE_MOD[r],h="";E.STATS.forEach(function(s,i){if(m
  return r==="human"?'<span class="chip">no changes</span>':r==="dragon"?'<span class="chip">profile pending</span>':h;}
 R.race=function(){
  var sel=st.race,d="";
- if(sel){var K=D.K[sel];d='<div class="detail"><h4>'+RNAME[sel]+'</h4><p>'+esc(K.blurb)+'</p><p style="color:var(--bone2);font-size:14px">'+(sel==="dwarf"?"Dwarfs always rule a kingdom.":"Whether they rule a kingdom is rolled when you pick your starting kingdom. Without one, they live mixed inside the ruling kingdoms.")+'</p>'
+ if(sel){var K=D.K[sel];d='<div class="detail"><h4>'+RNAME[sel]+'</h4><p>'+esc(K.blurb)+'</p><p style="color:var(--bone2);font-size:14px">Whether they rule a kingdom is rolled when you pick your starting kingdom. Without one, they live mixed inside the ruling kingdoms.</p>'
   +(sel==="dragon"?'<div class="note">PLACEHOLDER: the Dragon stat profile is still open, so Dragons have no stat changes for now.</div>':"")+'</div>';}
  return '<div class="scr">'+stepHdr(0,"Choose your race",true)+'<div class="body"><div class="grid2">'
- +RACES.map(function(r){return '<button class="card rcard'+(sel===r?" sel":"")+'" data-act="race" data-v="'+r+'"><div class="top">'+Art.shield(r)+'</div><div class="nm">'+RNAME[r]+'</div><div class="kg">'+(r==="dwarf"?"Always a kingdom":"Kingdom rolled later")+'</div><div class="mods">'+modChips(r)+'</div></button>';}).join("")
+ +RACES.map(function(r){return '<button class="card rcard'+(sel===r?" sel":"")+'" data-act="race" data-v="'+r+'"><div class="top">'+Art.shield(r)+'</div><div class="nm">'+RNAME[r]+'</div><div class="kg">Kingdom rolled later</div><div class="mods">'+modChips(r)+'</div></button>';}).join("")
  +'</div>'+d+'</div>'+bar('<button class="btn pri'+(sel?"":" dis")+'" data-act="next" '+(sel?"":"disabled")+'>Continue</button>')+'</div>';};
 R.cls=function(){
  var groups=["Warrior","Rogue","Archer","Mage"],h="";
@@ -120,8 +116,7 @@ R.begin=function(){
 R.realm=function(){
  var ks=st.kingdoms,sel=st.realm,vw=st.view||sel||ks[0];
  return '<div class="scr">'+stepHdr(5,"Your starting kingdom",true)+'<div class="stage kstage" id="k3d"><div class="tag">'+(vw?"Kingdom of the "+RNAME[vw]:"")+'</div></div><div class="body">'
- +'<div class="seg" role="group" aria-label="How many kingdoms"><button class="btn'+(st.count===3?" on":"")+'" data-act="count" data-v="3">3 kingdoms</button><button class="btn'+(st.count===4?" on":"")+'" data-act="count" data-v="4">4 kingdoms</button></div>'
- +'<p class="lede">'+st.count+' kingdoms hold this world. Pick the one you start in. Their rulers are for you to find out in play.'+(kingdomOf(st.race)?"":" Your people, the "+RNAME[st.race]+", rule no kingdom in this world, so you live inside one of these.")+'</p><div class="cnt" style="gap:12px">'
++'<p class="lede">'+st.count+' kingdoms hold this world. Pick the one you start in. Their rulers are for you to find out in play.'+(kingdomOf(st.race)?"":" Your people, the "+RNAME[st.race]+", rule no kingdom in this world, so you live inside one of these.")+'</p>'+(st.manaProvider==="seepfolk"?'<p class="cc-note">'+SEEPNOTE+'</p>':"")+'<div class="cnt" style="gap:12px">'
  +ks.map(function(r){return kcard(r,sel===r);}).join("")+'</div><div class="note">PLACEHOLDER: kingdom names. Which races rule is rolled here with a simple seed; the real world roll comes with world generation.</div></div>'
  +bar('<button class="btn pri'+(sel?"":" dis")+'" data-act="next" '+(sel?"":"disabled")+'>Choose kingdom</button>')+'</div>';};
 /* ---- flow ---- */
@@ -157,12 +152,38 @@ function lockLand(){var de=document.documentElement,so=screen.orientation;try{
  p.then(function(){return so.lock("landscape");}).then(function(){de.classList.remove("need-rotate");},function(){de.classList.add("need-rotate");});
 }catch(e){de.classList.add("need-rotate");}}
 function freeRotate(){var de=document.documentElement;de.classList.remove("need-rotate");try{if(screen.orientation&&screen.orientation.unlock)screen.orientation.unlock();}catch(e){}}
-function newGame(){st.seed=(Math.random()*4294967296)>>>0;st.count=0;st.kingdoms=[];st.realm=null;st.race=null;st.cls=null;st.deck=[];st.ans=[];st.look=null;st.name="";st.sex="m";st.fromContinue=false;st.portrait=null;st.view=null;st.count=3;rollWorld();show("race");}
-function rollWorld(){var r=mul32(st.seed),others=RACES.filter(function(x){return x!=="dwarf";}),pick=[];
- while(pick.length<st.count-1){var k=Math.floor(r()*others.length);pick.push(others.splice(k,1)[0]);}
- var order=["dwarf"].concat(pick);st.kingdoms=RACES.filter(function(x){return order.indexOf(x)>=0;});}
-function save(){var S=stats();lsSet(SK,{v:1,name:st.name,race:st.race,cls:st.cls,realm:st.realm,count:st.count,seed:st.seed,kingdoms:st.kingdoms,sex:st.sex,look:st.look,deck:st.deck,ans:st.ans,stats:S.map(function(s){return s.total;})});}
-function load(){var s=lsGet(SK);if(!s)return false;st.name=s.name;st.race=s.race;st.cls=s.cls;st.realm=s.realm;st.count=s.count;st.seed=s.seed;st.kingdoms=s.kingdoms;st.sex=s.sex;st.look=s.look;st.deck=s.deck;st.ans=s.ans;st.fromContinue=true;return true;}
+function newGame(){st.seed=(Math.random()*4294967296)>>>0;st.count=0;st.kingdoms=[];st.realm=null;st.race=null;st.cls=null;st.deck=[];st.ans=[];st.look=null;st.name="";st.sex="m";st.fromContinue=false;st.portrait=null;st.view=null;rollWorld();show("race");}
+/* WO-TECH-7 (Jeremy t2642u, WO-DES-WORLD-1): the world seed alone decides how many kingdoms (3 or 4, 50/50) and which
+   races rule them, drawn uniformly from all 6 races. The Dwarf kingdom is no longer forced. */
+var SEEPNOTE="The Dwarfs rule no kingdom here, so the Seepfolk dig the magic stone from the seams between these lands.";
+function rollWorld(){var r=mul32(st.seed);
+ st.count=r()<0.5?3:4;
+ var pool=RACES.slice(),pick=[];
+ while(pick.length<st.count){var k=Math.floor(r()*pool.length);pick.push(pool.splice(k,1)[0]);}
+ st.kingdoms=RACES.filter(function(x){return pick.indexOf(x)>=0;});
+ seedMana();}
+/* Magic-stone provider (WO-DES-WORLD-1 section 2 and 4): Dwarfs when they rule a kingdom, otherwise the Seepfolk.
+   Seepfolk enclaves sit on the neutral border seams: the rolled kingdoms are laid out in a ring in RACES order, and there is
+   one enclave per bordering pair (3 or 4, always >= 2). Placement is fixed by the seed because the kingdoms are. */
+function seedMana(){st.manaProvider=kingdomOf("dwarf")?"dwarf":"seepfolk";st.manaEnclaves=[];st.manaEnclaveState={};
+ if(st.manaProvider!=="seepfolk")return;
+ var ks=st.kingdoms,n=ks.length,pairs=[];
+ for(var i=0;i<n;i++)pairs.push([ks[i],ks[(i+1)%n]]);
+ var w=0;while(pairs.length<2){pairs.push(["wilderness","seam"+w]);w++;}
+ pairs.forEach(function(pr,i){var id="seep-"+(i+1)+"-"+pr[0]+"-"+pr[1];
+  st.manaEnclaves.push({id:id,pair:pr,kind:pr[0]==="wilderness"?"wilderness":"border"});
+  st.manaEnclaveState[id]={stock:"full",hostile:false,frontClosed:false};});}
+function save(){var S=stats();lsSet(SK,{v:1,name:st.name,race:st.race,cls:st.cls,realm:st.realm,count:st.count,seed:st.seed,kingdoms:st.kingdoms,sex:st.sex,look:st.look,deck:st.deck,ans:st.ans,stats:S.map(function(s){return s.total;}),manaProvider:st.manaProvider,manaEnclaves:st.manaEnclaves,manaEnclaveState:st.manaEnclaveState});}
+function load(){var s=lsGet(SK);if(!s)return false;st.name=s.name;st.race=s.race;st.cls=s.cls;st.realm=s.realm;st.count=s.count;st.seed=s.seed;st.kingdoms=s.kingdoms;st.sex=s.sex;st.look=s.look;st.deck=s.deck;st.ans=s.ans;st.fromContinue=true;
+ /* WO-TECH-7: older saves lack the mana fields. Keep the saved kingdoms (an old world keeps its roll) and restore or rebuild the provider from them. */
+ if(!Array.isArray(st.kingdoms))st.kingdoms=[];
+ var savedP=s.manaProvider==="dwarf"||s.manaProvider==="seepfolk"?s.manaProvider:null;
+ seedMana();
+ if(savedP&&savedP===st.manaProvider){
+  if(Array.isArray(s.manaEnclaves))st.manaEnclaves=s.manaEnclaves;
+  if(s.manaEnclaveState&&typeof s.manaEnclaveState==="object")st.manaEnclaveState=s.manaEnclaveState;}
+ if(st.manaProvider==="dwarf"){st.manaEnclaves=[];st.manaEnclaveState={};}
+ return true;}
 function dlg(title,text,btns){modal.hidden=false;modal.innerHTML='<div class="box" role="dialog" aria-modal="true"><h3>'+esc(title)+'</h3><p>'+esc(text)+'</p><div class="row">'+btns+'</div></div>';}
 function openHist(r){var K=D.K[r],P=D.P&&D.P[r];if(!P)return;var el=$("#hpanel");if(!el){el=document.createElement("div");el.id="hpanel";el.className="hpanel";document.body.appendChild(el);}
  el.hidden=false;el.innerHTML='<div class="plate" role="dialog" aria-modal="true" aria-label="History of the Kingdom of the '+RNAME[r]+'"><div class="hh"><h3>'+RNAME[r]+'</h3><button class="btn close" data-act="histclose">Close</button></div><div class="rg">Region type: '+esc(K.region.replace(/ \(.*\)$/,""))+'</div><div class="win" id="hwin">'+P.map(function(p){return "<p>"+esc(p)+"</p>";}).join("")+'</div><i class="more" id="hmore"></i></div>';
@@ -198,7 +219,6 @@ document.addEventListener("click",function(e){
  else if(a==="update")checkUpdate();
  else if(a==="back")back();
  else if(a==="next"){if(st.screen==="look")grabPortrait();next();}
- else if(a==="count"){if(st.count!==+v){st.count=+v;st.realm=null;st.view=null;rollWorld();}show("realm");}
  else if(a==="hist"){openHist(v);}
   else if(a==="histclose"){closeHist();}
   else if(a==="realm"){st.realm=v;st.view=v;show("realm");}
