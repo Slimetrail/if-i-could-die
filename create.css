@@ -183,6 +183,10 @@
    (before: it sat below the fold or half-cut at the panel edge until scrolled). Opaque fade strip keeps it readable over scrolled text. */
 .cc-ui.st-begin .cc-right{height:auto;bottom:auto;max-height:calc(100% - 144px)}
 @media (min-width:560px) and (min-aspect-ratio:13/10) and (max-height:520px){.cc-ui.st-begin .cc-right{max-height:calc(100% - 106px)}}
+/* WO-TECH-10E (WO-QA-10 minor): at 699x360 the compact-landscape Begin panel is top-anchored (top = clamp(46px,13vh,74px) = 46.8px),
+   so its top edge sat 3.2px under the step bar (bottom 50px); shrinking max-height only shortens it downward. Very short landscape only
+   (<=380px tall, so 915x412 is untouched): push the top down 6px -> 52.8px, 2.8px clear of the step bar; bottom stays above the footer. */
+@media (min-width:560px) and (min-aspect-ratio:13/10) and (max-height:380px){.cc-ui.st-begin .cc-right{top:calc(clamp(46px,13vh,74px) + env(safe-area-inset-top) + 6px)}}
 .cc-ui.st-begin .cc-scroll{padding:12px 12px 6px}
 /* WO-TECH-10A (WO-QA-9 blocker #4): portrait Begin lost its bottom anchor (bottom:auto above), so the auto-height panel fell to the
    static top (y=0) over the step bar and the hero left the frame. Portrait only: re-anchor above the bottom bar, bound the height so the

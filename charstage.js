@@ -349,7 +349,7 @@ export function makeCharStage(ctx) {
       }); });
   }
   function backdropState() { return { want: bdWant, race: bdRace, url: bdTex ? (BACKDROPS[bdRace] || null) : null, state: bdState, repeat: bdTex ? [+bdTex.repeat.x.toFixed(4), +bdTex.repeat.y.toFixed(4)] : null, offset: bdTex ? [+bdTex.offset.x.toFixed(4), +bdTex.offset.y.toFixed(4)] : null, vistaVisible: vistaPlanes.map((p) => p.visible) }; }
-  const fx = makeComposer(scene, camera, { ao: true, bokeh: true, bloom: 0.22, bloomThreshold: 1.0, aoRadius: 0.16 });
+  const fx = makeComposer(scene, camera, { ao: false, bokeh: true, bloom: 0.22, bloomThreshold: 1.0, aoRadius: 0.16 });
   if (fx.bokeh) { fx.bokeh.enabled = true; }
   // ================================================================= character
   const root = new THREE.Group(); scene.add(root);
