@@ -1,6 +1,6 @@
 // Build 3 character creator stage (b3-chars): MPFB characters on a natural rock ledge in a bright outdoor vista.
 // Everything here is in-house code; textures are Poly Haven CC0 (tex3/*.ktx2, hdri/) plus in-house tex3/strands.png and engraved steel.
-import { makeReactionController } from "./reactctl.js?v=1";
+import { makeReactionController } from "./reactctl.js?v=2";
 
 export function makeCharStage(ctx) {
   const { THREE, renderer, gltf, ktxTex, makeComposer, clock, RGBELoader, pmrem } = ctx;
