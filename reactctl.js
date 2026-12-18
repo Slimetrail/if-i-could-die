@@ -46,6 +46,23 @@ export function makeReactionController(THREE, QR, opts) {
     log("bind", { mode, found: found.length, hasIdle });
     return mode;
   }
+  function registerClip(name, clip) {
+    if (!name || !clip) return false;
+    clipByName[name] = clip;
+    delete acts[name + ":ub"]; delete acts[name + ":fb"];
+    found = QR.ids.concat([QR.IDLE]).filter((n) => HOP(clipByName, n));
+    missing = QR.ids.concat([QR.IDLE]).filter((n) => !HOP(clipByName, n));
+    if (name === QR.IDLE && mixer) {
+      const prevUW = idleUB ? idleUB.getEffectiveWeight() : 1, prevLW = idleLB ? idleLB.getEffectiveWeight() : 1;
+      if (idleUB) { const c = idleUB.getClip(); idleUB.stop(); mixer.uncacheAction(c, mroot); mixer.uncacheClip(c); idleUB = null; }
+      if (idleLB) { const c = idleLB.getClip(); idleLB.stop(); mixer.uncacheAction(c, mroot); mixer.uncacheClip(c); idleLB = null; }
+      hasIdle = true;
+      const u = filterClip(clip, false, "_UB"), l = filterClip(clip, true, "_LB");
+      if (u) { idleUB = mixer.clipAction(u); idleUB.setLoop(THREE.LoopRepeat, Infinity); idleUB.setEffectiveWeight(prevUW); idleUB.play(); }
+      if (l) { idleLB = mixer.clipAction(l); idleLB.setLoop(THREE.LoopRepeat, Infinity); idleLB.setEffectiveWeight(prevLW); idleLB.play(); }
+    }
+    return true;
+  }
   function actionFor(id, ub) {
     if (!mixer || !clipByName[id]) return null; const k = id + (ub ? ":ub" : ":fb"); if (k in acts) return acts[k];
     const c = ub ? filterClip(clipByName[id], false, "_UB") : clipByName[id];
@@ -156,6 +173,6 @@ export function makeReactionController(THREE, QR, opts) {
       lastKey, lastRequest: lastReq && Object.assign({}, lastReq), stats: Object.assign({}, stats), events: events.slice(),
       idleWeights: { upper: idleUB ? +idleUB.getEffectiveWeight().toFixed(4) : null, lower: idleLB ? +idleLB.getEffectiveWeight().toFixed(4) : null } };
   }
-  return { bind, react, cancel, update, state, setReducedMotion, reducedMotion: () => reduced, onProp: (cb) => { propCbs.push(cb); return () => { const i = propCbs.indexOf(cb); if (i >= 0) propCbs.splice(i, 1); }; },
+  return { bind, registerClip, isActive: () => !!(cur || prev), react, cancel, update, state, setReducedMotion, reducedMotion: () => reduced, onProp: (cb) => { propCbs.push(cb); return () => { const i = propCbs.indexOf(cb); if (i >= 0) propCbs.splice(i, 1); }; },
     _mixer: () => mixer };
 }

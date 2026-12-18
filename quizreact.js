@@ -115,7 +115,42 @@ function resolve(clip,ctx){ctx=ctx||{};var c=clip,why=null;
 /* UB = spine_01 and everything above (3-bone spine, D16/D29); the rest (root, pelvis, legs, feet, Dragon tail) stays on the running idle. */
 var LOWER=/^(root|pelvis|thigh|calf|foot|ball|metatarsal|tail)(_|$)/i;
 function isLowerBody(node){return LOWER.test(node);}
-return {FPS:FPS,IDLE:IDLE,CLIPS:CLIPS,SOCKETS:SOCKETS,PROPS:PROPS,MAP:MAP,BLEND:BLEND,REDUCED:REDUCED,CUTTING:CUTTING,
- ids:Object.keys(CLIPS),id:id,keyOf:keyOf,clipFor:clipFor,resolve:resolve,isLowerBody:isLowerBody};
+/* Baked UE5 QR animation clip files (WO-TECH-8, 21 clips authored on Hero_Armature 63-bone UE5 skeleton). */
+var CLIP_FILES={
+  QR01:"models/anim/Hero_QR01_PouchGive.glb",
+  QR02:"models/anim/Hero_QR02_PouchTake.glb",
+  QR03:"models/anim/Hero_QR03_Punch.glb",
+  QR04:"models/anim/Hero_QR04_Shove.glb",
+  QR05:"models/anim/Hero_QR05_Smash.glb",
+  QR06:"models/anim/Hero_QR06_WeaponStrike.glb",
+  QR07:"models/anim/Hero_QR07_StandFirm.glb",
+  QR08:"models/anim/Hero_QR08_Refuse.glb",
+  QR09:"models/anim/Hero_QR09_Declare.glb",
+  QR10:"models/anim/Hero_QR10_Direct.glb",
+  QR11:"models/anim/Hero_QR11_HandOver.glb",
+  QR12:"models/anim/Hero_QR12_Toss.glb",
+  QR13:"models/anim/Hero_QR13_KneelDown.glb",
+  QR14:"models/anim/Hero_QR14_Heave.glb",
+  QR15:"models/anim/Hero_QR15_TurnAway.glb",
+  QR16:"models/anim/Hero_QR16_HoldStill.glb",
+  QR17:"models/anim/Hero_QR17_Scheme.glb",
+  QR18:"models/anim/Hero_QR18_SlipAway.glb",
+  QR19:"models/anim/Hero_QR19_Ponder.glb",
+  QR20:"models/anim/Hero_QR20_Swagger.glb",
+  QR21:"models/anim/Hero_QR21_HeartBow.glb"
+};
+function fileOf(cid){return CLIP_FILES[cid]||null;}
+/* Cleared 6 Race Idle Loops (WO-TECH-8 / M-717299, 4.0s 121kf @ 30fps, 63 rotation tracks, 0.00 seam error). */
+var IDLE_FILES={
+  human:"models/anim/Hero_Idle_Human.glb",
+  elf:"models/anim/Hero_Idle_Elf.glb",
+  dwarf:"models/anim/Hero_Idle_Dwarf.glb",
+  orc:"models/anim/Hero_Idle_Orc.glb",
+  tiefling:"models/anim/Hero_Idle_Tiefling.glb",
+  dragon:"models/anim/Hero_Idle_Dragon.glb"
+};
+function idleFileOf(race){return IDLE_FILES[race]||null;}
+return {FPS:FPS,IDLE:IDLE,CLIPS:CLIPS,CLIP_FILES:CLIP_FILES,IDLE_FILES:IDLE_FILES,SOCKETS:SOCKETS,PROPS:PROPS,MAP:MAP,BLEND:BLEND,REDUCED:REDUCED,CUTTING:CUTTING,
+ ids:Object.keys(CLIPS),id:id,keyOf:keyOf,clipFor:clipFor,fileOf:fileOf,idleFileOf:idleFileOf,resolve:resolve,isLowerBody:isLowerBody};
 });
 
