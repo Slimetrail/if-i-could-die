@@ -53,7 +53,7 @@ R.menu=function(){
  +'<button class="mcard" data-act="settings"><b>Settings</b><small>Sound, text and controls</small></button>'
  +'<button class="mcard" data-act="credits"><b>Credits</b><small>Who made this game</small></button>'
  +'<button class="mcard mini" id="updbtn" data-act="update"><b>Update</b><small>Get the newest build</small></button>'
- +'<div class="foot"><span id="updst" role="status"></span>SlimeTrail Productions · Build 3 · works offline</div></div></div></div>';};
+ +'<div class="foot"><span id="updst" role="status"></span>SlimeTrail Productions · Build 3 · v<span class="appver">5.3</span> · <span style="white-space:nowrap">works offline</span></div></div></div></div>';};
 R.credits=function(){return '<div class="scr">'+'<div class="hdr"><button class="btn back" data-act="menu" aria-label="Back">&#8592;</button><div class="ttl"><small>Menu</small><b>Credits</b></div></div><div class="body"><div class="detail"><h4>Credits</h4><p>Designed and created by SlimeTrail Productions.</p><p>3D scans, textures and skies: Poly Haven (CC0). Human base meshes, skins, eyes and hair: MakeHuman / MPFB system assets (CC0). Rendering: three.js (MIT). Fonts: Atkinson Hyperlegible and Cinzel (SIL OFL).</p></div></div></div>';};
 R.settings=function(){return '<div class="scr">'+'<div class="hdr"><button class="btn back" data-act="menu" aria-label="Back">&#8592;</button><div class="ttl"><small>Menu</small><b>Settings</b></div></div><div class="body"><div class="detail"><h4>Settings</h4><p>Settings are a stub in this build. Sound, text size and controls arrive in a later build.</p><div class="note">PLACEHOLDER: no settings yet.</div></div><div class="credit">Designed and created by SlimeTrail Productions</div></div></div>';};
 R._oldcount=function(){
@@ -176,13 +176,13 @@ function checkUpdate(){
  setUpd("Checking for a new version…");
  navigator.serviceWorker.getRegistration().then(function(reg){
   if(!reg){setUpd("Offline mode is not installed yet. Reload once while online.");return;}
-  if(!navigator.onLine){setUpd("You are offline. Using the version on this phone.");return;}
+  if(!navigator.onLine){setUpd("You are offline. Using the version on this phone (Build 3 · v"+APPVER+").");return;}
   var done=false;function apply(w){if(done)return;done=true;setUpd("New version found. Updating…");
    var rl=false;navigator.serviceWorker.addEventListener("controllerchange",function(){if(rl)return;rl=true;location.reload();});w.postMessage("skipWaiting");}
   function watch(w){if(w.state==="installed"){apply(w);}else w.addEventListener("statechange",function(){if(w.state==="installed")apply(w);});}
   reg.addEventListener("updatefound",function(){if(reg.installing)watch(reg.installing);});
   if(reg.waiting){apply(reg.waiting);return;}
-  reg.update().then(function(){setTimeout(function(){if(done)return;if(reg.waiting)apply(reg.waiting);else if(reg.installing)watch(reg.installing);else setUpd("You have the latest version (build 3).");},900);}).catch(function(){setUpd("Could not check. Try again when you are online.");});
+  reg.update().then(function(){setTimeout(function(){if(done)return;if(reg.waiting)apply(reg.waiting);else if(reg.installing)watch(reg.installing);else setUpd("You have the latest version (Build 3 · v"+APPVER+").");},900);}).catch(function(){setUpd("Could not check. Try again when you are online.");});
  });}
 /* ---- events ---- */
 document.addEventListener("click",function(e){
@@ -215,6 +215,11 @@ document.addEventListener("click",function(e){
 });
 function refreshLook(){var y=app.querySelector(".body").scrollTop;show("look");app.querySelector(".body").scrollTop=y;}
 document.addEventListener("input",function(e){if(e.target.id==="nm")st.name=e.target.value.slice(0,20);});
+/* WO-TECH-6c-ui: visible version. Shows "Build 3 · vX.Y" on the menu footer and in the Update status, so an update is visible.
+   X.Y starts as 5.3 (the sw.js VERSION in this build), then follows version.json "version" (kept equal to sw.js VERSION). */
+var APPVER="5.3";
+function paintVer(){var els=document.querySelectorAll(".appver");for(var i=0;i<els.length;i++)els[i].textContent=APPVER;}
+try{fetch("version.json",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j&&j.version){APPVER=String(j.version);paintVer();}}).catch(function(){});}catch(e){}
 /* ---- boot ---- */
 show("menu");
 if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}
