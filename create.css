@@ -202,3 +202,13 @@
 .cc-ui.st-quiz .cc-right{width:min(52vw,560px)}
 .cc-foot{bottom:calc(6px + env(safe-area-inset-bottom))}
 }
+
+/* WO-TECH-6c-ui: Step 3 "Next question" / "Finish questions" button. Text wrapped to two lines inside a 46-52px button
+   with only 1-4px between the text and the top/bottom borders. Tighter line height, vertical padding and a slightly
+   smaller label keep clear space above and below the text; the button never gets shorter than before. */
+.cc-foot .cc-btn.pri{line-height:1.1;padding:5px 12px;box-sizing:border-box}
+.cc-ui.st-quiz .cc-foot .cc-btn.pri{font-size:15px;letter-spacing:.04em}
+@media (min-width:560px) and (min-aspect-ratio:13/10) and (max-height:520px){
+.cc-foot .cc-btn{min-height:clamp(44px,12vh,52px)}
+.cc-ui.st-quiz .cc-foot .cc-btn.pri{font-size:14px}
+}

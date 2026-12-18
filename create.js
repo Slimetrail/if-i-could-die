@@ -170,8 +170,28 @@ function render(name){var s=st();closeTip();if(name==="race"&&!s.race){s.race="h
  +(name==="race"&&s.race&&false?'<aside class="cc-tipcard glass" aria-live="polite"><div class="th">'+'<span class="cc-sh">'+(Art&&Art.shield?Art.shield(s.race):"")+'</span><div><b>'+A().RNAME[s.race]+'</b><small>'+(s.sex==="m"?"Male":"Female")+' \u00b7 Race</small></div></div><p>'+esc(D.K[s.race].blurb)+'</p></aside>':"")
  
  +(name==="begin"?'<footer class="cc-foot"><button class="cc-btn" data-act="menu">Menu</button><button class="cc-btn pri" data-act="begin">Begin</button><span class="cc-sp"></span></footer>':'<footer class="cc-foot"><button class="cc-btn" data-c="back">Back</button><button class="cc-btn pri'+(ok?"":" dis")+'" data-c="ok"'+(ok?"":" disabled")+'>'+lbl+'</button>'+(name==="look"?'<button class="cc-btn" data-c="rand">Randomize</button>':'<span class="cc-sp"></span>')+'</footer>');
- refresh3d();requestAnimationFrame(insets);
+ refresh3d();requestAnimationFrame(insets);if(name==="race"){raceEdge();requestAnimationFrame(raceEdge);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(raceEdge);}
  var S2=S3();if(S2)S2.char.frame(name==="look"&&(ui.cat==="face"||ui.cat==="hair"||ui.cat==="beard"||ui.cat==="eyes"||ui.cat==="scars"||ui.cat==="tattoo"||ui.cat==="horns")?"face":"body");}
+/* WO-TECH-6c-ui: Step 1 race panel. At scrollTop 0 the panel's bottom edge could fall inside the race heading
+   (e.g. "HUMANS") or inside the first line under it, leaving a sliced heading or sliced letter tops peeking at the edge.
+   If a heading or the first line of the description crosses the bottom edge, end the scroll area just above that element,
+   in the gap before it, so nothing is half-sliced at the edge. The rest is reached by scrolling as before. */
+function raceEdge(){var sc=document.querySelector(".cc-ui.st-race .cc-right .cc-scroll");if(!sc)return;
+ sc.style.maxHeight="";sc.style.flex="";if(sc.scrollTop>0)return;
+ var sr=sc.getBoundingClientRect(),top=sr.top+sc.clientTop,edge=top+sc.clientHeight,cut=null,keep=[],i,j;
+ function lines(el){var g=document.createRange();g.selectNodeContents(el);var rs=[].slice.call(g.getClientRects()).filter(function(x){return x.width>0&&x.height>0;});
+  if(!rs.length)return [el.getBoundingClientRect()];
+  /* merge rects on the same line */var out=[];rs.forEach(function(x){var m=out.filter(function(o){return Math.abs(o.top-x.top)<3;})[0];
+   if(m){m.top=Math.min(m.top,x.top);m.bottom=Math.max(m.bottom,x.bottom);}else out.push({top:x.top,bottom:x.bottom});});return out;}
+ var heads=[].slice.call(sc.querySelectorAll("h3,h4")).map(function(h){return h.getBoundingClientRect();});
+ var pieces=[];heads.forEach(function(r){pieces.push({top:r.top,bottom:r.bottom});});
+ [].slice.call(sc.querySelectorAll(".cc-desc p")).forEach(function(p){lines(p).forEach(function(r){pieces.push(r);});});
+ for(i=0;i<pieces.length;i++){var r=pieces[i];
+  if(r.top<edge-0.5&&r.bottom>edge+0.5){var c=r.top-4;if(cut==null||c<cut)cut=c;}}
+ if(cut==null)return;
+ /* never leave a heading half-sliced: if the cut would fall inside a heading, cut above that heading */
+ for(i=0;i<heads.length;i++){var h=heads[i];if(h.top-4<cut+0.5&&h.bottom>cut+0.5&&h.top<edge)cut=Math.min(cut,h.top-4);}
+ if(cut-top>80){sc.style.flex="0 1 auto";sc.style.maxHeight=Math.floor(cut-top)+"px";}}
 function rerender(){var r=document.querySelector(".cc-right .cc-scroll"),y=r?r.scrollTop:0;render(st().screen);r=document.querySelector(".cc-right .cc-scroll");if(r)r.scrollTop=y;}
 /* WO-TECH-3: an answer tap plays that answer’s QR01..QR21 reaction on the hero (table in quizreact.js). Nothing here advances the quiz: the Next button is the only way on,
    so the 1.5-2.8 s clip is never cut by an auto-advance, and the hero stays mounted when the question changes, so the clip finishes. Never throws into the flow. */
