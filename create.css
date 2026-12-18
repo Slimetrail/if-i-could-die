@@ -181,8 +181,10 @@
 .cc-statbox b{display:block;font:700 18px Cinzel,serif;color:#F2DFA8}.cc-statbox small{font-size:11px;color:#C9C2B2}
 /* WO-TECH-5b: the credit line is pinned to the bottom of the Ready panel scroll area, so it always shows whole on S24 sizes
    (before: it sat below the fold or half-cut at the panel edge until scrolled). Opaque fade strip keeps it readable over scrolled text. */
-.cc-ui.st-begin .cc-scroll{padding-bottom:0}
-.cc-ready .cred{display:block;color:#8f8672;font-size:12px;line-height:16px;margin-top:4px;position:sticky;bottom:0;z-index:1;padding:8px 0 16px;background:linear-gradient(180deg,rgba(10,11,16,0),rgba(10,11,16,.96) 7px)}
+.cc-ui.st-begin .cc-right{height:auto;bottom:auto;max-height:calc(100% - 144px)}
+@media (min-width:560px) and (min-aspect-ratio:13/10) and (max-height:520px){.cc-ui.st-begin .cc-right{max-height:calc(100% - 106px)}}
+.cc-ui.st-begin .cc-scroll{padding:12px 12px 6px}
+.cc-ready .cred{display:block;color:#8f8672;font-size:12px;line-height:16px;margin-top:4px;position:sticky;bottom:0;z-index:1;padding:6px 0 4px;background:linear-gradient(180deg,rgba(10,11,16,0),rgba(10,11,16,.96) 7px)}
 @media (max-width:819px){.cc-statbox{grid-template-columns:repeat(4,1fr)}}
 .cc-ui.st-begin .cc-left,.cc-ui.st-begin .cc-tab.l{display:none}
 @media (min-width:820px){.cc-ui.st-begin .cc-right{width:min(46vw,460px)}}

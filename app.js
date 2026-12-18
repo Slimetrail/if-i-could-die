@@ -224,8 +224,8 @@ document.addEventListener("click",function(e){
 function refreshLook(){var y=app.querySelector(".body").scrollTop;show("look");app.querySelector(".body").scrollTop=y;}
 document.addEventListener("input",function(e){if(e.target.id==="nm")st.name=e.target.value.slice(0,20);});
 /* WO-TECH-6c-ui: visible version. Shows "Build 3 · vX.Y" on the menu footer and in the Update status, so an update is visible.
-   X.Y starts as 5.5 (the sw.js VERSION in this build), then follows version.json "version" (kept equal to sw.js VERSION). */
-var APPVER="5.5";
+   X.Y starts as 5.6 (the sw.js VERSION in this build), then follows version.json "version" (kept equal to sw.js VERSION). */
+var APPVER="5.6";
 function paintVer(){var els=document.querySelectorAll(".appver");for(var i=0;i<els.length;i++)els[i].textContent=APPVER;}
 try{fetch("version.json",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j&&j.version){APPVER=String(j.version);paintVer();}}).catch(function(){});}catch(e){}
 /* ---- boot ---- */

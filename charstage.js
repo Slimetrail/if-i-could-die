@@ -1,6 +1,7 @@
 // Build 3 character creator stage (b3-chars): MPFB characters on a natural rock ledge in a bright outdoor vista.
 // Everything here is in-house code; textures are Poly Haven CC0 (tex3/*.ktx2, hdri/) plus in-house tex3/strands.png and engraved steel.
 import { makeReactionController } from "./reactctl.js?v=3";
+import { makeOutfitTexFactory, subshellSlot, applyClassOutfit, RACE_FIT_SCALE } from "./outfits.js?v=1";
 
 export function makeCharStage(ctx) {
   const { THREE, renderer, gltf, ktxTex, makeComposer, clock, RGBELoader, pmrem } = ctx;
@@ -321,6 +322,7 @@ export function makeCharStage(ctx) {
   const camPos = new THREE.Vector3(0, 1.2, 4.2), camTgt = new THREE.Vector3(0, 1, 0);
   const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion();
   const CLOTH = { human: "#2f4466", dwarf: "#7a2a1e", tiefling: "#5e1a2a", elf: "#2f5634", orc: "#4d3a24", dragon: "#1f4a44" };
+  const outfitTex = makeOutfitTexFactory(THREE);
   const strands = new THREE.TextureLoader().load("tex3/strands.png"); strands.colorSpace = THREE.SRGBColorSpace; strands.anisotropy = 8;
   const scaleTex = (n, srgb) => { const t = new THREE.TextureLoader().load("tex/scale_" + n + ".jpg"); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
   const SCALE = { a: scaleTex("albedo", true), n: scaleTex("normal", false), r: scaleTex("rough", false) };
@@ -402,11 +404,29 @@ export function makeCharStage(ctx) {
     if (!m.normalMap) { m.normalMap = ktxTex("rock_face_nor_gl", false, 1.5); m.roughnessMap = ktxTex("rock_face_arm", false, 1.5); }
     return m;
   }
+  function hmBodyMat(src, key) {
+    const m = new THREE.MeshPhysicalMaterial({
+      map: src.map || null, normalMap: src.normalMap || null, roughnessMap: src.roughnessMap || null, metalnessMap: src.metalnessMap || null,
+      aoMap: src.aoMap || null, roughness: src.roughness ?? 0.65, metalness: src.metalness ?? 0.25,
+      envMapIntensity: 0.85, clearcoat: 0.04, clearcoatRoughness: 0.55, side: THREE.DoubleSide
+    });
+    if (src.normalScale) m.normalScale.copy(src.normalScale);
+    m.userData.uCls = { value: new THREE.Color(1, 1, 1) };
+    m.userData.uClsK = { value: 0 };
+    m.onBeforeCompile = (s) => {
+      s.uniforms.uCls = m.userData.uCls; s.uniforms.uClsK = m.userData.uClsK;
+      s.fragmentShader = s.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform vec3 uCls; uniform float uClsK;")
+        .replace("#include <map_fragment>", "#include <map_fragment>\n{ float hmL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); vec3 hmT = uCls * (hmL * 1.95 + 0.03); diffuseColor.rgb = mix(diffuseColor.rgb, hmT, uClsK); }");
+    };
+    m.customProgramCacheKey = () => "hmbody_" + key;
+    return m;
+  }
   function setupModel(key, race, g) {
-    const sc = g.scene, info = { race, key, root: sc, scene: sc, skinned: true, bones: {}, mats: {}, hair: {}, hairList: [], beards: {}, horns: {}, morphMeshes: [], skinMeshes: [], sockets: {}, rig: sc, rigScale: 1, mounts: {}, gear: null, gearKey: null, gearMode: "hand", qrClips: {} };
+    const sc = g.scene, info = { race, key, root: sc, scene: sc, skinned: true, bones: {}, mats: {}, subshells: {}, hair: {}, hairList: [], beards: {}, horns: {}, morphMeshes: [], skinMeshes: [], sockets: {}, rig: sc, rigScale: 1, mounts: {}, gear: null, gearKey: null, gearMode: "hand", qrClips: {}, outfitState: null };
     sc.traverse((o) => { if (o.isBone) info.bones[o.name] = o; });
     const list = []; sc.traverse((o) => { if (o.isMesh) list.push(o); });
-    const tagName = (o) => { let p = o; while (p && p !== sc) { if (/^(Hair_|Beard_|Horn[ABC]|SK_Hero_Horns_[ABC]|SK_Hero_Tail_|SK_Hero_Hair_crest|Frill)/.test(p.name)) return p.name; p = p.parent; } return o.name; };
+    const tagName = (o) => { let p = o; while (p && p !== sc) { if (/^(Hair_|Beard_|Horn[ABC]|SK_Hero_|human_m_|Frill)/.test(p.name)) return p.name; p = p.parent; } return o.name; };
     let skin = null; const capeC = hex(CLOTH[race]);
     list.forEach((o) => {
       o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
@@ -423,22 +443,34 @@ export function makeCharStage(ctx) {
       const hm = tn.match(/^(?:Horn|SK_Hero_Horns_)([ABC])/);
       if (hm) { const st = hm[1]; o.material = hornMat(info, race); (info.horns[st] = info.horns[st] || []).push(o); return; }
       if (/^(Frill|SK_Hero_Hair_crest)/.test(tn)) { o.material = hornMat(info, race); return; }
+      const subSlot = subshellSlot(tn);
+      if (subSlot) (info.subshells[subSlot] = info.subshells[subSlot] || []).push(o);
+      if (key === "human_m" && (n === "body" || tn === "SK_Hero_Body_human_m" || tn === "human_m_cape" || tn === "human_m_scabbard")) {
+        if (tn === "human_m_cape") o.material = info.mats.hmCape = info.mats.hmCape || hmBodyMat(o.material, "cape");
+        else if (tn === "human_m_scabbard") o.material = info.mats.hmScab = info.mats.hmScab || hmBodyMat(o.material, "scab");
+        else o.material = info.mats.hmBody = info.mats.hmBody || hmBodyMat(o.material, "body");
+        return;
+      }
       if (/\.body$|^Human\.body/.test(n) || o.name === "Human" || /^Human$/.test(tn)) { if (!skin) skin = info.mats.skin = skinMat(race, o.material); o.material = skin; info.skinMeshes.push(o); return; }
       if (/high-poly|low-poly/.test(n)) { o.material = info.mats.eye = eyeMat(o.material); return; }
       if (/eyebrow|eyelash/.test(n)) { const m = o.material; m.alphaTest = 0.35; m.transparent = false; m.side = THREE.DoubleSide; m.depthWrite = true; (info.mats.brow = info.mats.brow || []).push(m); return; }
       if (/teeth|tongue/.test(n)) { o.material.roughness = 0.35; o.material.transparent = false; return; }
       const set = (m) => { o.material = m; };
-      if (n === "Plate") set(info.mats.plate = info.mats.plate || (() => { const m = new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 1, clearcoat: 0.15, clearcoatRoughness: 0.4, envMapIntensity: 1.2 });
+      if (n === "Plate") set(info.mats.plate = info.mats.plate || (() => { const m = new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 1, clearcoat: 0.12, clearcoatRoughness: 0.42, envMapIntensity: 1.1 });
           m.map = ktxTex("engraved_steel_diffuse", true, 1); m.normalMap = ktxTex("engraved_steel_nor_gl", false, 1); m.roughnessMap = m.metalnessMap = ktxTex("engraved_steel_arm", false, 1); m.aoMap = m.roughnessMap;
           m.color.set(race === "dwarf" ? "#e6c690" : race === "elf" ? "#dfe6e8" : race === "orc" ? "#a8a29a" : race === "tiefling" ? "#c9b7b2" : "#d6dade"); return m; })());
-      else if (n === "Leather" || n === "Trim") set(info.mats.leather = info.mats.leather || (() => { const m = pbr("brown_leather", 1); m.color.set("#8a6040"); return m; })());
-      else if (n === "Strap") set(info.mats.strap = info.mats.strap || (() => { const m = pbr("brown_leather", 1); m.color.set("#5a3a24"); return m; })());
-      else if (n === "Linen") set(info.mats.linen = info.mats.linen || (() => { const m = pbr("rough_linen", 1); m.color.set("#a8916c"); return m; })());
-      else if (n === "Wool") set(info.mats.wool = info.mats.wool || (() => { const m = pbr("poly_wool_herringbone", 1); m.color.set("#8a7c68"); return m; })());
-      else if (n === "Skirt") set(info.mats.skirt = info.mats.skirt || (() => { const m = pbr("poly_wool_herringbone", 1); m.color.copy(capeC).lerp(hex("#3a3530"), 0.55); m.side = THREE.DoubleSide; return m; })());
-      else if (n === "Tabard" || n === "Cape") set(info.mats.cape = info.mats.cape || (() => { const m = new THREE.MeshPhysicalMaterial({ roughness: 1, sheen: 1, sheenRoughness: 0.55, side: THREE.DoubleSide });
+      else if (n === "Leather") set(info.mats.leather = info.mats.leather || (() => { const m = pbr("brown_leather", 1); m.color.set("#8a6040"); m.userData.outfitProcedural = true; return m; })());
+      else if (n === "Trim") set(info.mats.trim = info.mats.trim || (() => { const m = new THREE.MeshPhysicalMaterial({ roughness: 0.55, metalness: 0.2, envMapIntensity: 0.9 }); m.color.set("#b08d3c"); m.userData.outfitProcedural = true; return m; })());
+      else if (n === "Strap") set(info.mats.strap = info.mats.strap || (() => { const m = pbr("brown_leather", 1); m.color.set("#5a3a24"); m.userData.outfitProcedural = true; return m; })());
+      else if (n === "Linen") set(info.mats.linen = info.mats.linen || (() => { const m = pbr("rough_linen", 1); m.color.set("#a8916c"); m.userData.outfitProcedural = true; return m; })());
+      else if (n === "Wool") set(info.mats.wool = info.mats.wool || (() => { const m = pbr("poly_wool_herringbone", 1); m.color.set("#8a7c68"); m.userData.outfitProcedural = true; return m; })());
+      else if (n === "Skirt") set(info.mats.skirt = info.mats.skirt || (() => { const m = pbr("poly_wool_herringbone", 1); m.color.copy(capeC).lerp(hex("#3a3530"), 0.55); m.side = THREE.DoubleSide; m.userData.outfitProcedural = true; return m; })());
+      else if (n === "Tabard") set(info.mats.tabard = info.mats.tabard || (() => { const m = new THREE.MeshPhysicalMaterial({ roughness: 0.85, sheen: 0.6, sheenRoughness: 0.65, side: THREE.DoubleSide });
           m.map = ktxTex("quatrefoil_jacquard_fabric_diffuse", true, 1); m.normalMap = ktxTex("quatrefoil_jacquard_fabric_nor_gl", false, 1); m.roughnessMap = ktxTex("quatrefoil_jacquard_fabric_arm", false, 1);
-          m.color.copy(capeC).multiplyScalar(1.6); m.sheenColor.copy(capeC).multiplyScalar(2.2); return m; })());
+          m.color.copy(capeC).multiplyScalar(1.4); m.sheenColor.copy(capeC).multiplyScalar(1.8); m.userData.outfitProcedural = true; return m; })());
+      else if (n === "Cape") set(info.mats.cape = info.mats.cape || (() => { const m = new THREE.MeshPhysicalMaterial({ roughness: 0.85, sheen: 0.6, sheenRoughness: 0.65, side: THREE.DoubleSide });
+          m.map = ktxTex("quatrefoil_jacquard_fabric_diffuse", true, 1); m.normalMap = ktxTex("quatrefoil_jacquard_fabric_nor_gl", false, 1); m.roughnessMap = ktxTex("quatrefoil_jacquard_fabric_arm", false, 1);
+          m.color.copy(capeC).multiplyScalar(1.4); m.sheenColor.copy(capeC).multiplyScalar(1.8); m.userData.outfitProcedural = true; return m; })());
       else if (n === "Brass") set(info.mats.brass = info.mats.brass || (() => { const m = new THREE.MeshStandardMaterial({ color: hex("#c9a25a"), metalness: 1, roughness: 0.32 }); m.roughnessMap = ktxTex("metal_plate_arm", false, 1); return m; })());
       else if (n === "Tusk") set(info.mats.tusk = info.mats.tusk || (() => { const m = new THREE.MeshPhysicalMaterial({ color: hex("#efe4c8"), roughness: 0.38, clearcoat: 0.5 }); m.normalMap = ktxTex("plastered_stone_wall_nor_gl", false, 3); m.normalScale.set(0.3, 0.3); return m; })());
       else if (n === "Claw") set(new THREE.MeshPhysicalMaterial({ color: hex("#1e1a16"), roughness: 0.3, clearcoat: 0.8 }));
@@ -489,7 +521,7 @@ export function makeCharStage(ctx) {
   // A key listed here replaces the procedural MPFB build. Idle life (breathing, head look-at, cape drift) is done in the vertex shader
   // from per-vertex weights computed at load, so any upright, front-facing (+Z) GLB drops in. Sources/licences: CREDITS-ASSETS.md.
   // WO-TECH-8: all 12 UE5 rigged GLBs live in models/chars/<race>.glb. human_m is the 3-mesh Meshy warrior base (SK_Hero_Body_human_m + cape + scabbard) with UV mask recolouring; the other 11 races are modular MPFB+armor UE5 rigs handled by setupModel.
-  const HERO = { human_m: { url: "models/chars/human_m.glb", height: 1.88, neck: 0.835, idle: false } };
+  const HERO = {};   // WO-TECH-9: all 12 UE5 rigged GLBs (including modular human_m) go through setupModel
   // region masks (offline, tools/hero_masks.py): R skin, G hair, B eyes in the hero's UV space, plus each region's mean albedo luminance
   let maskInfo = null; const maskJson = () => maskInfo || (maskInfo = fetch("models/hero/masks.json").then((r) => r.json()).catch(() => ({})));
   function heroMask(key, U) { maskJson().then((J) => { const d = J[key]; if (!d) return; U.uRefL.value.set(...d.refL.map((x) => Math.pow(Math.max(x, 0.02), 2.2))); if (d.refC) { U.uRefC0.value.set(...d.refC[0]); U.uRefC1.value.set(...d.refC[1]); U.uRefC2.value.set(...d.refC[2]); } /* v2 masks: per-region reference chroma */
@@ -618,7 +650,14 @@ export function makeCharStage(ctx) {
   const FACE_D = [{}, { snout_long: 1 }, { brow_heavy: 1 }, { jaw_wide: 1 }, { snout_drop: 1 }, { snout_long: 1, brow_heavy: 1 }, { jaw_wide: 1, snout_drop: 0.7 }, { snout_long: 0.6, jaw_wide: 0.6 }, { brow_heavy: 1, snout_drop: 1 }, { snout_long: 1, jaw_wide: 1, brow_heavy: 0.5 }];
   function applyLook() {
     if (!cur || !look) return; if (cur.hero) { heroColors(cur); applyClass(cur); return; } const L = look, m = cur, dr = m.race === "dragon";
-    if (m.mats.skin) m.mats.skin.color.set(dr ? L.hcolHex : L.skinHex).multiplyScalar(dr ? 0.95 : 0.82);
+    if (m.mats.skin) {
+      if (dr) { m.mats.skin.color.set(L.hcolHex).multiplyScalar(0.95); }
+      else if (m.race === "orc") {
+        const oc = hex(L.skinHex), hsl = {}; oc.getHSL(hsl);
+        oc.setHSL(hsl.h, Math.min(0.68, hsl.s + 0.10), Math.min(0.68, hsl.l + 0.15));
+        m.mats.skin.color.copy(oc).multiplyScalar(1.18);
+      } else { m.mats.skin.color.set(L.skinHex).multiplyScalar(0.82); }
+    }
     if (m.mats.tail) m.mats.tail.color.set(L.skinHex).multiplyScalar(0.95);
     if (m.mats.hide) m.mats.hide.color.set(L.hcolHex).multiplyScalar(1.3); if (m.mats.belly) m.mats.belly.color.set(L.skinHex).multiplyScalar(1.25);
     if (m.mats.deye) m.mats.deye.userData.iris.value.set(L.eyesHex);
@@ -659,8 +698,8 @@ export function makeCharStage(ctx) {
   // class gear -> sockets: [hand socket, stowed socket]. Melee sits in the right hand and on the left hip (the right hip holds the belt pouch, D17), the bow rides the
   // left hand and the back sling, the staff rides the right hand and the back. (Dragons have no SOCKET_stow_bow_back, so a Dragon bow stow falls back to legacy.)
   const GEAR_SOCKETS = { axe: ["SOCKET_grip_r", "SOCKET_stow_sword_hip_l"], hatchet: ["SOCKET_grip_r", "SOCKET_stow_sword_hip_l"], bow: ["SOCKET_grip_l", "SOCKET_stow_bow_back"], staff: ["SOCKET_grip_r", "SOCKET_stow_staff_back"] };
-  const GEAR_REAL_LEN = { axe: 0.75, hatchet: 0.5, staff: 1.7 };   // metres in socket mode: props keep real size, never scale per race [INVENTED placeholders until real props are authored]
-  const GEAR_GRIP = { axe: 0.35, hatchet: 0.35, staff: 0.45, bow: 0 };   // grip point as a fraction of the prop's length from its base [INVENTED placeholders]
+  const GEAR_REAL_LEN = { axe: 0.75, hatchet: 0.5, staff: 1.48 };   // metres in socket mode: props keep real size, never scale per race [INVENTED placeholders until real props are authored]
+  const GEAR_GRIP = { axe: 0.35, hatchet: 0.35, staff: 0.58, bow: 0 };   // grip point as a fraction of the prop's length from its base [INVENTED placeholders]
   const CLASS_GEAR_SLOT = "class-gear";
   let gearWanted = "hand";   // stage-wide: "hand" (drawn) or "stow" (on armour)
   const _gzAxis = new THREE.Vector3(0, 0, 1), _gyAxis = new THREE.Vector3(0, 1, 0);
@@ -744,8 +783,84 @@ export function makeCharStage(ctx) {
     return { key: m.key, hasRig: !!m.rig, skinned: !!m.skinned, classGear: { hidden: gated, mode: gated ? "socket-gated-hidden" : (m.mounts[CLASS_GEAR_SLOT] ? m.mounts[CLASS_GEAR_SLOT].mode : "none"), reason: gated ? "no-sockets-hidden" : null, wantedKind: m.gearKey || null }, rigScale: m.rigScale, rigScaleOk: m.rigScale === null ? null : Math.abs(m.rigScale - 1) <= 0.005, gearMode: gearWanted, sockets: found, missingRequired: SOCKETS_REQUIRED.filter((n) => !m.sockets[n]), unknownSockets: found.filter((n) => SOCKETS_KNOWN.indexOf(n) < 0),
       mounts: Object.keys(m.mounts).map((s) => { const r = m.mounts[s], par = r.obj.parent; return { slot: s, kind: r.kind, mode: r.mode, socketName: r.socketName, requestedSocket: r.requestedSocket, stowed: r.stowed, parent: par ? (par.name || "(unnamed)") : null, identity: r.mode === "socket" ? isIdentityLocal(r.obj) : null, reason: r.reason }; }) };
   }
+  const outfitAccCache = {};
+  // Reference human_m upright socket bases (glTF world: +Y up, +Z front, +X left) so Layer-3 accessories authored in human_m
+  // socket frame align cleanly on every rig (including the 10 MPFB rigs whose spine_03 sockets are 180-deg Y-flipped) while keeping
+  // the mounted holder node strictly identity under SOCKET_* (M-202612 / M-717254).
+  const L3_REF_Q = {
+    SOCKET_wear_charm: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0))),
+    SOCKET_wear_cape_l: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0))),
+    SOCKET_wear_cape_r: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0))),
+    SOCKET_stow_bow_back: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0.5, 0.8660254, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(-0.8660254, 0.5, 0))),
+  };
+  function syncLayer3Accessories(m, cls, list) {
+    if (!m || !m.mounts) return;
+    Object.keys(m.mounts).forEach((s) => { if (s.startsWith("outfit-")) unmountProp(s, { hero: m }); });
+    if (!list || !list.length || !hasAnySocket(m)) return;
+    const seq = (m._l3Seq = (m._l3Seq || 0) + 1);
+    const hRatio = Math.min(1.15, Math.max(0.68, ((m.cfg && m.cfg.height) || 1.88) / 1.88));
+    // Detect if this rig's spine sockets are 180-deg Y-flipped (MPFB rigs have SOCKET_wear_charm at z < 0 in root space)
+    m.root.updateMatrixWorld(true);
+    const rootInvM = new THREE.Matrix4().copy(m.root.matrixWorld).invert();
+    const charmSock = m.sockets.SOCKET_wear_charm;
+    let flipped180 = false;
+    if (charmSock) {
+      const cp = new THREE.Vector3().setFromMatrixPosition(charmSock.matrixWorld).applyMatrix4(rootInvM);
+      flipped180 = cp.z < 0;
+    }
+    const setL3Status = (id, st) => {
+      if (!m.outfitState || !m.outfitState.layer3) return;
+      const row = m.outfitState.layer3.find((x) => x.id === id);
+      if (row) row.status = st;
+    };
+    list.forEach((acc) => {
+      if (!acc || !acc.available || !acc.glb || !acc.socket) return;
+      if (acc.noDragon && m.race === "dragon") { setL3Status(acc.id, "skipped-w56-dragon"); return; }   // W56: Dragonborn have no bow/crossbow
+      const sock = m.sockets[acc.socket];
+      if (!sock) { setL3Status(acc.id, "socket-missing"); return; }
+      const url = "models/outfits/" + acc.glb;
+      const p = outfitAccCache[url] || (outfitAccCache[url] = new Promise((res) => gltf.load(url, (g) => res(g.scene), undefined, () => res(null))));
+      p.then((src) => {
+        if (!src || m._l3Seq !== seq) return;
+        const holder = new THREE.Group(); holder.name = "OUTFIT_" + acc.id;
+        const frame = new THREE.Group(); frame.name = "frame";
+        const clone = src.clone(true);
+        clone.traverse((q) => { if (q.isMesh) { q.castShadow = true; q.receiveShadow = true; q.frustumCulled = false; } });
+        // Align inner frame adapter to upright human_m socket convention when rig sockets are 180-deg flipped
+        m.root.updateMatrixWorld(true);
+        const rInv = new THREE.Matrix4().copy(m.root.matrixWorld).invert();
+        const sockInRoot = new THREE.Matrix4().multiplyMatrices(rInv, sock.matrixWorld);
+        const fitPos = (acc.fit && acc.fit.pos) ? acc.fit.pos : [0, 0, 0];
+        const fitRot = (acc.fit && acc.fit.rot) ? acc.fit.rot : [0, 0, 0];
+        const fitScl = (acc.fit && acc.fit.scl) ? acc.fit.scl : [1, 1, 1];
+        const refQ = L3_REF_Q[acc.socket];
+        if (flipped180 && refQ) {
+          const sp = new THREE.Vector3().setFromMatrixPosition(sockInRoot);
+          // Mirror X and Z back to the character's true front/back/left/right, with gentle vertical seat
+          const targetPos = new THREE.Vector3(-sp.x + fitPos[0] * hRatio, sp.y + fitPos[1] * hRatio, -sp.z + fitPos[2] * hRatio);
+          const targetQ = refQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(
+            THREE.MathUtils.degToRad(fitRot[0]), THREE.MathUtils.degToRad(fitRot[1]), THREE.MathUtils.degToRad(fitRot[2])
+          )));
+          const targetS = new THREE.Vector3(fitScl[0] * hRatio, fitScl[1] * hRatio, fitScl[2] * hRatio);
+          const targetM = new THREE.Matrix4().compose(targetPos, targetQ, targetS);
+          const localM = new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().copy(sockInRoot).invert(), targetM);
+          localM.decompose(frame.position, frame.quaternion, frame.scale);
+        } else {
+          frame.position.set(fitPos[0] * hRatio, fitPos[1] * hRatio, fitPos[2] * hRatio);
+          frame.rotation.set(THREE.MathUtils.degToRad(fitRot[0]), THREE.MathUtils.degToRad(fitRot[1]), THREE.MathUtils.degToRad(fitRot[2]));
+          frame.scale.set(fitScl[0] * hRatio, fitScl[1] * hRatio, fitScl[2] * hRatio);
+        }
+        frame.add(clone); holder.add(frame);
+        mountProp(holder, acc.socket, { hero: m, slot: "outfit-" + acc.id, kind: "outfit-acc", stowed: false });
+        setL3Status(acc.id, "mounted");
+      });
+    });
+  }
   function applyClass(m) {
     if (!m) return; const cls = look && look.cls, d = CLS[cls];
+    const sex = (look && look.sex) || (m.key && m.key.endsWith("_f") ? "f" : "m");
+    const l3 = applyClassOutfit(m, cls, sex, outfitTex);
+    syncLayer3Accessories(m, cls, l3);
     if (m.hero && m.heroU) {
       m.heroU.uClsK.value = d ? 0.85 : 0;
       const glow = m.race === "tiefling" || (d && d[1] === "staff");   // glow gate: only tieflings and mage classes may show source emissive
@@ -841,7 +956,7 @@ export function makeCharStage(ctx) {
     // fit the figure (height span, width span) inside the free rectangle between the panels
     const fit = (hSpan, wSpan) => Math.max((hSpan / 2) / (tf * freeH), (wSpan / 2) / (tf * asp * freeW));
     if (frameMode === "face") { ty = hy - 0.04; dist = fit(0.42, 0.42); }
-    else { ty = hy * 0.5 + 0.02; dist = fit(hy * 1.14, Math.max(1.0, hy * 0.62)); }
+    else { const hasStaff = !!(cur && cur.mounts && cur.mounts[CLASS_GEAR_SLOT] && cur.mounts[CLASS_GEAR_SLOT].kind === "staff" && !cur.mounts[CLASS_GEAR_SLOT].stowed); ty = hy * (hasStaff ? 0.53 : 0.5) + 0.02; dist = fit(hy * (hasStaff ? 1.24 : 1.14), Math.max(1.0, hy * 0.62)); }
     dist /= zoom;
     const e = 1 - Math.pow(0.03, dt);
     camTgt.y += (ty - camTgt.y) * e; camPos.z += (dist - camPos.z) * e; camPos.y += ((ty + (frameMode === "face" ? 0.03 : 0.2)) - camPos.y) * e;
@@ -906,7 +1021,7 @@ export function makeCharStage(ctx) {
     isHero() { return !!(cur && cur.hero); },
     // WO-TECH-2 bone-socket gear API (see the socket block above)
     mountProp, unmountProp, clearGear, setGearMode, getGearMode() { return gearWanted; }, stowClassGear() { return setGearMode("stow"); }, drawClassGear() { return setGearMode("hand"); },
-    getSocketDebugState, listSockets() { return { required: SOCKETS_REQUIRED.slice(), optional: SOCKETS_OPTIONAL.slice() }; },
+    getSocketDebugState, getOutfitState() { return cur ? cur.outfitState || null : null; }, listSockets() { return { required: SOCKETS_REQUIRED.slice(), optional: SOCKETS_OPTIONAL.slice() }; },
     debug() { const b = new THREE.Box3().setFromObject(root); const gb = cur && cur.gear ? new THREE.Box3().setFromObject(cur.gear) : null; return { key: cur && cur.key, gearKey: cur && cur.gearKey, gear: gb ? [gb.min.toArray().map((v) => +v.toFixed(2)), gb.max.toArray().map((v) => +v.toFixed(2))] : null, hand: cur && cur.hand ? cur.hand.r.toArray().map((v) => +v.toFixed(2)) : null, socket: getSocketDebugState(), propErr: window.__propErr || null, cam: camera.position.toArray().map((v) => +v.toFixed(2)), frameMode, zoom, time: timeMode, box: [b.min.toArray().map((v) => +v.toFixed(2)), b.max.toArray().map((v) => +v.toFixed(2))] }; },
   };
 }
