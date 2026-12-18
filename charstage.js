@@ -295,20 +295,42 @@ export function makeCharStage(ctx) {
   function heroColors(m) { const L = look, U = m.heroU; if (!L || !U) return; const dr = m.race === "dragon";
     if (L.skinHex) U.uSkinC.value.set(dr && L.hcolHex ? L.hcolHex : L.skinHex); if (L.hcolHex) U.uHairC.value.set(L.hcolHex); if (L.eyesHex) U.uEyeC.value.set(L.eyesHex);
     heroColorsOn = !!(L.skinHex || L.hcolHex || L.eyesHex); U.uMaskOn.value = U._ready && heroColorsOn ? 1 : 0; }
+  const heroShader = (U) => (sh) => { Object.assign(sh.uniforms, U);
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aHead; attribute float aBreath; attribute float aCape; uniform mat3 uHead; uniform vec3 uPivot; uniform float uBreath; uniform vec2 uCape; varying float vCls;")
+          .replace("#include <uv_vertex>", "#include <uv_vertex>\nvCls = aCape;")
+          .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = normalize(mix(objectNormal, uHead * objectNormal, aHead));")
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = mix(transformed, uHead * (transformed - uPivot) + uPivot, aHead);\ntransformed.xz += transformed.xz * uBreath * aBreath;\ntransformed.xz += uCape * aCape * aCape;");
+        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uCls; uniform float uClsK; varying float vCls; uniform sampler2D uMask; uniform float uMaskOn; uniform vec3 uSkinC; uniform vec3 uHairC; uniform vec3 uEyeC; uniform vec3 uRefL;")
+          .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.a = opacity;\n#ifdef USE_MAP\nif (uMaskOn > 0.5) { vec3 mk = texture2D(uMask, vMapUv).rgb; vec3 c0 = diffuseColor.rgb; float l = dot(c0, vec3(0.2126, 0.7152, 0.0722));\n  c0 = mix(c0, uSkinC * (l / max(uRefL.x, 0.01)), mk.r); c0 = mix(c0, uHairC * (l / max(uRefL.y, 0.01)), mk.g); c0 = mix(c0, uEyeC * (l / max(uRefL.z, 0.01)), mk.b * 0.0); /* eye recolour off until the eye mask stops catching brows */ diffuseColor.rgb = c0; }\n#endif\n{ vec3 cc = diffuseColor.rgb; float mx = max(cc.r, max(cc.g, cc.b)), mn = min(cc.r, min(cc.g, cc.b)); float sat = (mx - mn) / max(mx, 1e-3); float lum = dot(cc, vec3(0.299, 0.587, 0.114));\n  float k = uClsK * smoothstep(0.08, 0.45, vCls) * smoothstep(0.12, 0.35, sat + 0.15); diffuseColor.rgb = mix(cc, uCls * (lum * 2.4 + 0.02), k); }"); };
   function setupHero(key, race, g, cfg) {
     const root = new THREE.Group(); root.name = "ICD_Hero_" + key; const meshes = []; g.scene.updateMatrixWorld(true);
     g.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    // WO-TECH-6a C2.48: a rigged GLB with SkinnedMesh (assets-src/ue5-hero human_m / dragon_m) keeps and renders its own skinned meshes,
+    // so the animation mixer bound to g.scene drives the visible hero and the SOCKET_* bones its props ride. Static 0-skin GLBs keep the baked path below unchanged.
+    let skinned = false; meshes.forEach((o) => { if (o.isSkinnedMesh) skinned = true; });
     const box = new THREE.Box3(); const toF32 = (geo) => { for (const k of Object.keys(geo.attributes)) { const a = geo.attributes[k]; if (a.array instanceof Float32Array && !a.isInterleavedBufferAttribute) continue;
         const n = a.count, s = a.itemSize, f = new Float32Array(n * s), get = [a.getX, a.getY, a.getZ, a.getW];
         for (let i = 0; i < n; i++) for (let j = 0; j < s; j++) f[i * s + j] = get[j].call(a, i);
         geo.setAttribute(k, new THREE.BufferAttribute(f, s)); } };   // meshopt-quantized (int16/int8 normalized) attributes would clamp when transformed
-    meshes.forEach((o) => { o.geometry = o.geometry.clone(); toF32(o.geometry); o.geometry.applyMatrix4(o.matrixWorld); o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox); });
+    meshes.forEach((o) => { if (skinned) { const gc = o.geometry.clone(); toF32(gc); gc.applyMatrix4(o.matrixWorld); gc.computeBoundingBox(); box.union(gc.boundingBox); gc.dispose(); return; }   // measure only
+      o.geometry = o.geometry.clone(); toF32(o.geometry); o.geometry.applyMatrix4(o.matrixWorld); o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox); });
     const H0 = box.max.y - box.min.y, s = cfg.height / H0, cx = (box.max.x + box.min.x) / 2, cz = (box.max.z + box.min.z) / 2;
     const Hh = cfg.height, neckY = cfg.neck * Hh, zc = 0;
     const U = { uHead: { value: new THREE.Matrix3() }, uPivot: { value: new THREE.Vector3(0, neckY, 0.0) }, uBreath: { value: 0 }, uCape: { value: new THREE.Vector2() }, uCls: { value: new THREE.Color(1, 1, 1) }, uClsK: { value: 0 },
       uMask: { value: null }, uMaskOn: { value: 0 }, uSkinC: { value: new THREE.Color(1, 1, 1) }, uHairC: { value: new THREE.Color(1, 1, 1) }, uEyeC: { value: new THREE.Color(1, 1, 1) }, uRefL: { value: new THREE.Vector3(0.5, 0.5, 0.5) } };
     heroMask(key, U);
     let hR = new THREE.Vector3(-1e9, 0, 0), hL = new THREE.Vector3(1e9, 0, 0), bz = 1e9;   // bz: rearmost z of the torso band, used only by the legacy stow placement
+    if (skinned) {   // dress the real skinned meshes in place: same hero material + shader as the baked body, but no geometry bake (skinning needs bind-pose vertices)
+      meshes.forEach((o) => { const geo = o.geometry = o.geometry.clone(); toF32(geo);
+        const n = geo.attributes.position.count;   // shader idle weights stay 0: clip animation replaces the shader idle on a rigged hero
+        geo.setAttribute("aHead", new THREE.BufferAttribute(new Float32Array(n), 1)); geo.setAttribute("aBreath", new THREE.BufferAttribute(new Float32Array(n), 1)); geo.setAttribute("aCape", new THREE.BufferAttribute(new Float32Array(n), 1));
+        const dress = (src) => { if (!src) src = new THREE.MeshStandardMaterial(); const m = new THREE.MeshPhysicalMaterial({ map: src.map || null, normalMap: src.normalMap || null, roughnessMap: src.roughnessMap || null, metalnessMap: src.metalnessMap || null,
+          roughness: src.roughness ?? 1, metalness: src.metalness ?? 1, emissiveMap: src.emissiveMap || null, emissive: src.emissive ? src.emissive.clone() : new THREE.Color(0), aoMap: src.aoMap || null,
+          emissiveIntensity: 0, envMapIntensity: 1.1, clearcoat: 0.05, clearcoatRoughness: 0.5, side: THREE.DoubleSide, transparent: false, alphaTest: 0 });
+          if (src.normalScale) m.normalScale.copy(src.normalScale); m.name = src.name || ""; m.onBeforeCompile = heroShader(U); m.customProgramCacheKey = () => "hero"; src.dispose(); return m; };
+        o.material = Array.isArray(o.material) ? o.material.map(dress) : dress(o.material);
+        o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; });   // skinned bounds move with the pose: never cull on the bind-pose box
+    } else
     meshes.forEach((o) => { const geo = o.geometry; geo.translate(-cx, -box.min.y, -cz); geo.scale(s, s, s); geo.computeBoundingBox();
       const p = geo.attributes.position, n = p.count, aH = new Float32Array(n), aB = new Float32Array(n), aC = new Float32Array(n);
       const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -322,30 +344,24 @@ export function makeCharStage(ctx) {
         roughness: src.roughness ?? 1, metalness: src.metalness ?? 1, emissiveMap: src.emissiveMap || null, emissive: src.emissive ? src.emissive.clone() : new THREE.Color(0), aoMap: src.aoMap || null,
         emissiveIntensity: 0, envMapIntensity: 1.1, clearcoat: 0.05, clearcoatRoughness: 0.5, side: THREE.DoubleSide, transparent: false, alphaTest: 0 });   // cloaks are single-sided shells: draw both faces, ignore texture alpha (elf cloak edges looked see-through)
       if (src.normalScale) m.normalScale.copy(src.normalScale);
-      m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U);
-        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aHead; attribute float aBreath; attribute float aCape; uniform mat3 uHead; uniform vec3 uPivot; uniform float uBreath; uniform vec2 uCape; varying float vCls;")
-          .replace("#include <uv_vertex>", "#include <uv_vertex>\nvCls = aCape;")
-          .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = normalize(mix(objectNormal, uHead * objectNormal, aHead));")
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = mix(transformed, uHead * (transformed - uPivot) + uPivot, aHead);\ntransformed.xz += transformed.xz * uBreath * aBreath;\ntransformed.xz += uCape * aCape * aCape;");
-        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uCls; uniform float uClsK; varying float vCls; uniform sampler2D uMask; uniform float uMaskOn; uniform vec3 uSkinC; uniform vec3 uHairC; uniform vec3 uEyeC; uniform vec3 uRefL;")
-          .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.a = opacity;\n#ifdef USE_MAP\nif (uMaskOn > 0.5) { vec3 mk = texture2D(uMask, vMapUv).rgb; vec3 c0 = diffuseColor.rgb; float l = dot(c0, vec3(0.2126, 0.7152, 0.0722));\n  c0 = mix(c0, uSkinC * (l / max(uRefL.x, 0.01)), mk.r); c0 = mix(c0, uHairC * (l / max(uRefL.y, 0.01)), mk.g); c0 = mix(c0, uEyeC * (l / max(uRefL.z, 0.01)), mk.b * 0.0); /* eye recolour off until the eye mask stops catching brows */ diffuseColor.rgb = c0; }\n#endif\n{ vec3 cc = diffuseColor.rgb; float mx = max(cc.r, max(cc.g, cc.b)), mn = min(cc.r, min(cc.g, cc.b)); float sat = (mx - mn) / max(mx, 1e-3); float lum = dot(cc, vec3(0.299, 0.587, 0.114));\n  float k = uClsK * smoothstep(0.08, 0.45, vCls) * smoothstep(0.12, 0.35, sat + 0.15); diffuseColor.rgb = mix(cc, uCls * (lum * 2.4 + 0.02), k); }"); };
+      m.onBeforeCompile = heroShader(U);
       m.customProgramCacheKey = () => "hero";
       const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; root.add(mesh); });
     // WO-TECH-2: a rigged GLB carries bones and SOCKET_* empties (specs/ue5-hero-rig-socket-spec.md). The fused baked meshes above stay the visible body;
     // the authored node tree is kept (same fit transform as the baked geometry: s * (v - c)) so props can ride real bones. Meshes are dropped from it,
     // SOCKET_* empties are never removed or edited. A legacy 0-skin GLB has none, so rigWrap stays null and props use the explicit legacy placement.
     let rigWrap = null;
-    if (hasSocketNodes(g.scene)) {
-      meshes.forEach((o) => { if (isSocketNode(o) || hasSocketNodes(o, true)) o.visible = false; else o.removeFromParent(); });
+    if (skinned || hasSocketNodes(g.scene)) {
+      if (!skinned) meshes.forEach((o) => { if (isSocketNode(o) || hasSocketNodes(o, true)) o.visible = false; else o.removeFromParent(); });   // skinned: keep every mesh, it IS the visible body
       rigWrap = new THREE.Group(); rigWrap.name = "ICD_RigRoot"; rigWrap.scale.setScalar(s); rigWrap.position.set(-cx * s, -box.min.y * s, -cz * s); rigWrap.add(g.scene); root.add(rigWrap); rigWrap.updateMatrixWorld(true);
     }
     const sockets = indexSockets(rigWrap);
     return { key, race, root, hero: true, heroU: U, cfg, mats: {}, hair: {}, beards: {}, horns: {}, skinMeshes: [], hairList: [], hairKeys: [], bones: {}, rest: {}, headY: neckY + 0.13, hand: { r: hR.clone(), l: hL.clone() }, gear: null, gearKey: null, sockets, rig: rigWrap, rigScale: rigWrap ? s : null, mounts: {}, gearMode: "hand", backZ: bz < 1e8 ? bz : -0.1 * Hh,
-      look: { yaw: 0, pitch: 0, ty: 0, tp: 0, t: 1.5 }, eye: { y: 0, p: 0 }, blinkT: 3, blink: 0 };
+      look: { yaw: 0, pitch: 0, ty: 0, tp: 0, t: 1.5 }, eye: { y: 0, p: 0 }, blinkT: 3, blink: 0, skinned, scene: g.scene };
   }
   const _hm = new THREE.Matrix4(), _he = new THREE.Euler();
   function heroUpdate(m, dt, t) {
-    if (!m.cfg || m.cfg.idle === false) return;   // static drop-in: no shader deformation until a rigged version replaces it
+    if (!m.cfg || m.cfg.idle === false || m.skinned) return;   // rigged skinned hero: idle comes from animation clips, not the shader deformation   // static drop-in: no shader deformation until a rigged version replaces it
     const lk = m.look; lk.t -= dt;
     if (lk.t <= 0) { lk.t = 2 + Math.random() * 3; const toCam = Math.random() < 0.6; lk.tp = (Math.random() - 0.5) * 0.1; if (toCam) { let a = -yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); lk.ty = Math.max(-0.45, Math.min(0.45, a)); } else lk.ty = (Math.random() - 0.5) * 0.6; }
     const ease = 1 - Math.pow(0.02, dt); lk.yaw += (lk.ty - lk.yaw) * ease * 0.5; lk.pitch += (lk.tp - lk.pitch) * ease * 0.5;
@@ -483,7 +499,9 @@ export function makeCharStage(ctx) {
     const stowed = mode === "stow", sk = GEAR_SOCKETS[kind];
     const rec = mountProp(b.holder, stowed ? sk[1] : sk[0], { hero: m, slot: CLASS_GEAR_SLOT, kind, stowed, legacy: b.legacy, socketFrame: b.socketFrame }); m.gearMode = mode; return rec;
   }
+  const hasAnySocket = (m) => !!m && Object.keys(m.sockets || {}).length > 0;
   function syncGearMode(m) {   // move the class prop between hand and stow when the stage-wide mode changed
+    if (m && m.hero && !hasAnySocket(m)) { m.gearMode = gearWanted; return; }   // socket gate: nothing to move on a no-socket hero
     const rec = m && m.mounts && m.mounts[CLASS_GEAR_SLOT], stowed = gearWanted === "stow"; if (!rec) { if (m) m.gearMode = gearWanted; return; } if (rec.stowed === stowed) return;
     const sk = GEAR_SOCKETS[rec.kind]; mountProp(rec.obj, stowed ? sk[1] : sk[0], { hero: m, slot: CLASS_GEAR_SLOT, kind: rec.kind, stowed, legacy: rec.legacy, socketFrame: rec.socketFrame }); m.gearMode = gearWanted;
   }
@@ -492,7 +510,8 @@ export function makeCharStage(ctx) {
   const isIdentityLocal = (o) => o.position.lengthSq() === 0 && o.scale.x === 1 && o.scale.y === 1 && o.scale.z === 1 && o.quaternion.x === 0 && o.quaternion.y === 0 && o.quaternion.z === 0 && o.quaternion.w === 1;
   function getSocketDebugState(m) {
     m = m || cur; if (!m || !m.hero) return null; const found = Object.keys(m.sockets).sort();
-    return { key: m.key, hasRig: !!m.rig, rigScale: m.rigScale, rigScaleOk: m.rigScale === null ? null : Math.abs(m.rigScale - 1) <= 0.005, gearMode: gearWanted, sockets: found, missingRequired: SOCKETS_REQUIRED.filter((n) => !m.sockets[n]), unknownSockets: found.filter((n) => SOCKETS_KNOWN.indexOf(n) < 0),
+    const gated = !hasAnySocket(m);
+    return { key: m.key, hasRig: !!m.rig, skinned: !!m.skinned, classGear: { hidden: gated, mode: gated ? "socket-gated-hidden" : (m.mounts[CLASS_GEAR_SLOT] ? m.mounts[CLASS_GEAR_SLOT].mode : "none"), reason: gated ? "no-sockets-hidden" : null, wantedKind: m.gearKey || null }, rigScale: m.rigScale, rigScaleOk: m.rigScale === null ? null : Math.abs(m.rigScale - 1) <= 0.005, gearMode: gearWanted, sockets: found, missingRequired: SOCKETS_REQUIRED.filter((n) => !m.sockets[n]), unknownSockets: found.filter((n) => SOCKETS_KNOWN.indexOf(n) < 0),
       mounts: Object.keys(m.mounts).map((s) => { const r = m.mounts[s], par = r.obj.parent; return { slot: s, kind: r.kind, mode: r.mode, socketName: r.socketName, requestedSocket: r.requestedSocket, stowed: r.stowed, parent: par ? (par.name || "(unnamed)") : null, identity: r.mode === "socket" ? isIdentityLocal(r.obj) : null, reason: r.reason }; }) };
   }
   function applyClass(m) {
@@ -502,6 +521,10 @@ export function makeCharStage(ctx) {
     forEachBodyMesh(m.root, (o) => { if (o.material && o.material.emissiveMap !== undefined) o.material.emissiveIntensity = glow ? 1 : 0; });   // body only: socketed and legacy props (and their own emissive, e.g. the staff orb) are never touched
     if (d) m.heroU.uCls.value.set(d[0]).convertSRGBToLinear();
     const kind = d ? d[1] : null, gearKey = kind === "staff" ? kind + ":" + d[0] : kind;   // staff key carries the class colour, so a Mage-to-Mage switch rebuilds the orb in the new colour; the same class again stays a no-op
+    if (!hasAnySocket(m)) {   // WO-TECH-6a socket gate: a hero with no SOCKET_* nodes never shows the floating legacy class weapon
+      if (m.mounts[CLASS_GEAR_SLOT]) unmountProp(CLASS_GEAR_SLOT, { hero: m });
+      m.gearKey = kind ? gearKey : null; m.gear = null; m.gearMode = gearWanted; m.gearGated = !!kind; return; }
+    m.gearGated = false;
     if (m.gearKey === gearKey) { syncGearMode(m); return; } m.gearKey = gearKey;
     unmountProp(CLASS_GEAR_SLOT, { hero: m }); if (!kind) return;
     loadProp(kind).then((p) => { if (m.gearKey !== gearKey) return; mountClassGear(m, kind, buildClassGear(m, kind, p, d[0]), gearWanted); });

@@ -19,7 +19,7 @@ export function makeReactionController(THREE, QR, opts) {
   let clipByName = {}, idleUB = null, idleLB = null, acts = {};
   let cur = null, prev = null, queued = null, lastKey = null, lastReq = null;
   const events = [], propCbs = [];
-  const stats = { requests: 0, started: 0, crossfades: 0, queued: 0, same: 0, suppressed: 0, unknown: 0, completed: 0, cancelled: 0, props: 0 };
+  const stats = { requests: 0, missingClip: 0, started: 0, crossfades: 0, queued: 0, same: 0, suppressed: 0, unknown: 0, completed: 0, cancelled: 0, props: 0 };
 
   const log = (type, d) => { const e = Object.assign({ type, time: +time.toFixed(4) }, d || {}); events.push(e); if (events.length > o.maxEvents) events.shift(); return e; };
 
@@ -91,6 +91,12 @@ export function makeReactionController(THREE, QR, opts) {
     log("prop", d); propCbs.slice().forEach((cb) => { try { cb(d); } catch (x) { /* a bad listener must not stop playback */ } }); }
 
   // ---------- requests
+  const HOP = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+  // WO-TECH-6a C2.27: in mixer mode a reaction whose resolved clip is not in this GLB has no action, so it must not take weight from the idle.
+  function missingOnModel(clip, req) {
+    if (mode !== "mixer") return null; const r = QR.resolve(clip, { armed: req.armed, key: req.key, reduced });
+    return HOP(clipByName, r.clip) ? null : r.clip;
+  }
   function begin(req, clip, rapid, lead) {
     const e = mk(clip, req, rapid); if (!e) return null; e.t = lead || 0;
     startAct(e); cur = e; stats.started++; if (rapid) stats.crossfades++;
@@ -102,10 +108,12 @@ export function makeReactionController(THREE, QR, opts) {
   function react(req) {
     req = req || {}; stats.requests++; lastReq = { key: req.key || null, clip: req.clip || null, selected: !!req.selected, armed: req.armed == null ? null : !!req.armed, time: +time.toFixed(4) };
     const out = (status, extra) => Object.assign({ status, key: req.key || null, requested: req.clip || null }, extra || {});
-    if (!req.clip || !QR.CLIPS[req.clip]) { stats.unknown++; log("unknown-clip", { clip: req.clip || null, key: req.key || null }); return out("unknown"); }
+    if (!req.clip || !Object.prototype.hasOwnProperty.call(QR.CLIPS, req.clip)) { stats.unknown++; log("unknown-clip", { clip: req.clip || null, key: req.key || null }); return out("unknown"); }
     if (reduced === "still") { stats.suppressed++; log("suppressed-still", { clip: req.clip, key: req.key || null }); return out("suppressed"); }
     if (req.selected === true || (req.key != null && req.key === lastKey)) { stats.same++; log("same-answer", { clip: req.clip, key: req.key || null }); return out("same", { playing: cur ? cur.clip : null }); }
-    lastKey = req.key != null ? req.key : lastKey;
+    const miss = missingOnModel(req.clip, req);
+    if (miss) { stats.missingClip++; log("missing-clip", { clip: miss, requested: req.clip, key: req.key || null }); return out("missing-clip", { clip: miss, playing: cur ? cur.clip : null }); }   // no-op: idle weights, current reaction and queue untouched
+    lastKey = req.key != null ? req.key : lastKey;   // a missing-clip no-op returns above, so it never consumes the answer key
     if (prev) { queued = { req, clip: req.clip }; stats.queued++; log("queued", { clip: req.clip, key: req.key || null }); return out("queued"); }
     if (cur) return out("crossfade", doCrossfade(req, req.clip));
     const e = begin(req, req.clip, false); return out(e ? "started" : "unknown", e ? { clip: e.clip, substituted: e.why } : {});
@@ -117,8 +125,8 @@ export function makeReactionController(THREE, QR, opts) {
   function cancel(optsC) {
     const c = optsC || {}; let did = false;
     if (queued) { queued = null; }
-    [cur, prev].forEach((e) => { if (!e) return; did = true; if (c.immediate) { stopAct(e); } });
-    if (c.immediate) { cur = prev = null; }
+    [cur, prev].forEach((e) => { if (!e) return; did = true; if (c.immediate) { firePending(e, true); stopAct(e); } });   // C2.14: immediate cancel also resets engaged reaction props (interrupt-reset hooks)
+    if (c.immediate) { cur = prev = null; if (idleUB) idleUB.setEffectiveWeight(1); if (idleLB) idleLB.setEffectiveWeight(1); }   // idle back to full weight at once, no update() needed
     else { if (prev) { stopAct(prev); prev = null; } if (cur) { firePending(cur, true); prev = toOutgoing(cur, "cancel-out", S(QR.BLEND.advanceOutF)); cur = null; } }
     if (did) { stats.cancelled++; log("cancel", { immediate: !!c.immediate }); }
     return did;
@@ -133,10 +141,10 @@ export function makeReactionController(THREE, QR, opts) {
     if (!(dt > 0)) return; time += dt;
     [cur, prev].forEach((e) => { if (e) e.t += dt; });
     if (prev && prev.fade) { prev.fade.t += dt; if (prev.fade.t >= prev.fade.dur) { stopAct(prev); prev = null; } }
-    if (!prev && queued && cur) { const q = queued; queued = null; doCrossfade(q.req, q.clip, dt); }
+    if (!prev && queued && cur) { const q = queued; queued = null; if (missingOnModel(q.clip, q.req)) log("missing-clip", { clip: q.clip, dropped: "queued" }); else doCrossfade(q.req, q.clip, dt); }
     if (cur) {
       firePending(cur, false);
-      if (cur.t >= cur.dur) { stats.completed++; log("done", { clip: cur.clip, key: cur.key }); stopAct(cur); cur = null; if (queued) { const q = queued; queued = null; begin(q.req, q.clip, false, dt); } }
+      if (cur.t >= cur.dur) { stats.completed++; log("done", { clip: cur.clip, key: cur.key }); stopAct(cur); cur = null; if (queued) { const q = queued; queued = null; if (missingOnModel(q.clip, q.req)) log("missing-clip", { clip: q.clip, dropped: "queued" }); else begin(q.req, q.clip, false, dt); } }
     }
     let U = 0, F = 0;
     [prev, cur].forEach((e) => { if (!e) return; e.w = weightOf(e); const eff = e.w * e.amp; U += eff; if (e.layer === "FB") F += eff; if (e.act) e.act.setEffectiveWeight(eff); });

@@ -176,7 +176,7 @@ function rerender(){var r=document.querySelector(".cc-right .cc-scroll"),y=r?r.s
 /* WO-TECH-3: an answer tap plays that answer’s QR01..QR21 reaction on the hero (table in quizreact.js). Nothing here advances the quiz: the Next button is the only way on,
    so the 1.5-2.8 s clip is never cut by an auto-advance, and the hero stays mounted when the question changes, so the clip finishes. Never throws into the flow. */
 function quizReact(ai,already){try{var S=S3(),QR=window.QuizReact,s=st();if(!S||!S.char||!S.char.react||!QR)return;var q=D.Q[s.deck[s.qi]],clip=q&&QR.clipFor(q.id,ai);if(clip)S.char.react({key:QR.keyOf(q.id,ai),clip:clip,selected:!!already});}catch(e){}}
-function leave(){closeTip();ui.mounted=false;ui.wasWide=null;try{var S=S3();if(S&&S.char&&S.char.reactCancel)S.char.reactCancel();}catch(e){}}
+function leave(){closeTip();ui.mounted=false;ui.wasWide=null;try{var S=S3();if(S&&S.char&&S.char.reactCancel)S.char.reactCancel({immediate:true});}catch(e){}}
 /* ---------- flow */
 function go(name){var s=st();A().show(name);}
 function confirm(){var s=st(),n=s.screen;ui.done[n]=1;
